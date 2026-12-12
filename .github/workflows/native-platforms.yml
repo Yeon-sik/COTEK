@@ -159,5 +159,7 @@ jobs:
         if: always()
         with:
           name: ios-27-test-results
-          path: ${{ runner.temp }}/personal-os-smoke.*/*.xcresult
+          path: |
+            ${{ runner.temp }}/personal-os-smoke.*/*.xcresult
+            ${{ runner.temp }}/personal-os-smoke.*/smoke-results.json
           retention-days: 7

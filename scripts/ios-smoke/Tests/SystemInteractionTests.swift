@@ -45,23 +45,50 @@ final class SystemInteractionTests: AppTestCase {
         button.tap()
     }
 
+    private func selectAppearance(_ label: String) {
+        // WKWebView exposes the aria-pressed controls as switches.
+        let toggle = app.webViews.switches[label].firstMatch
+        tapContent(toggle)
+        let selected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (toggle.value as? String) == "1" || (toggle.value as? NSNumber)?.boolValue == true
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 8), .completed, label)
+    }
+
+    private func verifyNativeTabTargets() {
+        let bar = app.tabBars["주요 화면"].firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 12))
+        XCTAssertGreaterThanOrEqual(bar.frame.height, 44)
+        // On iOS 27 the accessibility frame can describe only the icon and
+        // label. Verify the actual target at two points 44 pt apart. Each tap
+        // must switch tabs, ending on Home for the appearance screenshot.
+        for offset in [CGFloat(-22), CGFloat(22)] {
+            for item in ["기록", "프로젝트", "설정", "홈"] {
+                let button = bar.buttons.matching(NSPredicate(format: "label == %@", item)).firstMatch
+                XCTAssertTrue(button.isHittable, item)
+                XCTAssertGreaterThanOrEqual(button.frame.width, 44, item)
+                XCTAssertFalse(button.isSelected, item)
+                let dx = (button.frame.midX - bar.frame.minX) / bar.frame.width
+                let dy = 0.5 + offset / bar.frame.height
+                bar.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: dy)).tap()
+                XCTAssertTrue(button.wait(for: \.isSelected, toEqual: true, timeout: 8), "\(item) at \(offset) pt")
+            }
+        }
+    }
+
     func testNativeTabBarAndLightDarkAppearance() {
         app.launch()
         tab("설정")
         for (label, name) in [("화이트", "Light"), ("다크", "Dark")] {
-            tapContent(app.buttons[label].firstMatch)
+            selectAppearance(label)
             tab("홈")
             XCTAssertTrue(app.buttons["빠른 입력 열기"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
-            for item in ["홈", "기록", "프로젝트", "설정"] {
-                let button = app.tabBars.buttons.matching(NSPredicate(format: "label == %@", item)).firstMatch
-                XCTAssertTrue(button.isHittable, item)
-                XCTAssertGreaterThanOrEqual(button.frame.width, 44, item)
-                XCTAssertGreaterThanOrEqual(button.frame.height, 44, item)
-            }
+            verifyNativeTabTargets()
+            XCTAssertTrue(app.webViews.staticTexts["지금 확인하고, 바로 시작하세요."].firstMatch.waitForExistence(timeout: 12))
             attachScreen("iOS 27 Home " + name)
             tab("설정")
         }
-        tapContent(app.buttons["시스템"].firstMatch)
+        selectAppearance("시스템")
         tab("프로젝트")
         XCTAssertTrue(app.buttons["새 프로젝트"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         tab("기록")
@@ -92,13 +119,15 @@ final class SystemInteractionTests: AppTestCase {
         app.launch()
         tab("기록")
         tapContent(app.webViews.descendants(matching: .any).matching(identifier: "할 일").firstMatch)
-        let search = app.webViews.descendants(matching: .any).matching(identifier: "할 일 검색").firstMatch
+        // The visually hidden label has the same accessible name as the input.
+        let search = app.webViews.searchFields["할 일 검색"].firstMatch
         tapContent(search)
         search.typeText(fixture)
+        XCTAssertEqual(search.value as? String, fixture)
         let done = app.toolbars.buttons.matching(NSPredicate(format: "label IN %@", ["Done", "완료"])).firstMatch
         if done.exists && done.isHittable { done.tap() }
         tapContent(app.buttons["설명 · 하위 항목 · 반복 설정"].firstMatch)
-        let draft = app.webViews.descendants(matching: .any).matching(identifier: "새 하위 항목").firstMatch
+        let draft = app.webViews.textFields["새 하위 항목"].firstMatch
         tapContent(draft)
         draft.typeText("Keep this draft")
         if done.exists && done.isHittable { done.tap() }
@@ -112,7 +141,7 @@ final class SystemInteractionTests: AppTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 12), .completed, app.debugDescription)
     }
 
-    private func selectHomeAction(_ label: String) {
+    private func selectHomeAction(_ identifier: String, label: String) {
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let icon = springboard.icons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Yeonsik")).firstMatch
@@ -122,16 +151,19 @@ final class SystemInteractionTests: AppTestCase {
         }
         XCTAssertTrue(icon.exists && icon.isHittable, springboard.debugDescription)
         icon.press(forDuration: 1.2)
-        let action = springboard.descendants(matching: .any).matching(identifier: label).firstMatch
-        XCTAssertTrue(action.waitForExistence(timeout: 8), springboard.debugDescription)
+        let action = springboard.buttons[identifier].firstMatch
+        XCTAssertTrue(action.waitForExistence(timeout: 20), "Missing SpringBoard action \(identifier)")
+        XCTAssertEqual(action.label, label)
         action.tap()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), app.debugDescription)
+        // SpringBoard can take a full animation timeout on a loaded CI host.
+        // Only the shortcut may bring the app back to the foreground.
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 75), "Shortcut did not foreground the app: \(identifier)")
     }
 
     func testSpringBoardQuickCaptureAndTodayActions() {
         app.launch()
         XCTAssertTrue(app.buttons["빠른 입력 열기"].firstMatch.waitForExistence(timeout: 35), app.debugDescription)
-        selectHomeAction("빠른 입력")
+        selectHomeAction("com.yeonsik.note.quick-capture", label: "빠른 입력")
         let field = app.webViews.descendants(matching: .any).matching(identifier: "할 일 입력").firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 15), app.debugDescription)
         let homeTab = app.tabBars.buttons.matching(NSPredicate(format: "label == %@", "홈")).firstMatch
@@ -140,7 +172,7 @@ final class SystemInteractionTests: AppTestCase {
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [unobstructed], timeout: 5), .completed, app.debugDescription)
         app.terminate()
-        selectHomeAction("오늘 기록")
+        selectHomeAction("com.yeonsik.note.today-records", label: "오늘 기록")
         XCTAssertTrue(app.webViews.staticTexts["오늘 일정"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
     }
 
@@ -207,11 +239,9 @@ final class SystemInteractionTests: AppTestCase {
         fixture.terminate()
         app.launch()
         tab("설정")
-        tapInSettings(app.buttons["폴더 선택"].firstMatch)
-        let choose = app.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "열기", "Choose", "선택", "Done", "완료"])).firstMatch
-        XCTAssertTrue(choose.waitForExistence(timeout: 15), app.debugDescription)
+        let choose = openFolderPicker(app.buttons["폴더 선택"].firstMatch)
         openFixtureFolder()
-        XCTAssertTrue(choose.isEnabled, app.debugDescription)
+        XCTAssertTrue(choose.wait(for: \.isEnabled, toEqual: true, timeout: 12), "Files did not enable folder selection")
         choose.tap()
         let allow = app.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "허용", "Open", "열기"])).firstMatch
         if allow.waitForExistence(timeout: 2) { allow.tap() }
@@ -238,8 +268,9 @@ final class SystemInteractionTests: AppTestCase {
         XCTAssertTrue(saveToFiles.exists && saveToFiles.isHittable, app.debugDescription)
         saveToFiles.tap()
         let save = app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["Save", "저장"])).firstMatch
-        XCTAssertTrue(save.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(save.waitForExistence(timeout: 75), "Files save dialog did not appear")
         openFixtureFolder()
+        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 12), "Files did not enable saving")
         save.tap()
         let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: save)
         XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 12), .completed, app.debugDescription)

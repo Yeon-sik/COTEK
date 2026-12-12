@@ -26,6 +26,19 @@ class AppTestCase: XCTestCase {
         element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
+    @discardableResult
+    func openFolderPicker(_ button: XCUIElement) -> XCUIElement {
+        tapInSettings(button)
+        // Files mounts its remote accessibility tree asynchronously. On Recents
+        // the action button is present but disabled until a folder is selected.
+        let action = app.navigationBars.buttons.matching(NSPredicate(
+            format: "identifier == %@ OR label IN %@", "DOCPicker.actionButton",
+            ["Open", "열기", "Choose", "선택", "Done", "완료"]
+        )).firstMatch
+        XCTAssertTrue(action.waitForExistence(timeout: 75), "Files picker did not appear")
+        return action
+    }
+
     func closeEditor(_ close: XCUIElement) {
         close.tap()
         let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -116,14 +129,14 @@ final class CaptureTests: AppTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 35), app.debugDescription)
         settings.tap()
         let choose = app.buttons["폴더 선택"].firstMatch
-        tapInSettings(choose)
+        openFolderPicker(choose)
         // UIDocumentPickerViewController runs in the simulator's system language.
-        let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "취소"])).firstMatch
+        let cancel = app.navigationBars.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "취소"])).firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 15), app.debugDescription)
         cancel.tap()
         let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: cancel)
         XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 10), .completed, app.debugDescription)
-        XCTAssertTrue(choose.isEnabled, app.debugDescription)
+        XCTAssertTrue(choose.wait(for: \.isEnabled, toEqual: true, timeout: 12), "Folder selection did not recover after cancellation")
         app.terminate()
     }
 }

@@ -1,14 +1,18 @@
 // Executed by XCTest inside the archived application's WKWebView. Drive React
 // through its normal controls. No storage, HTTP or Tauri command is invoked here.
 const tick = (ms = 45) => new Promise(resolve => setTimeout(resolve, ms));
+// Report only steps defined by this fixture. Do not copy WebView text or exception messages into CI.
+let step = "start";
+class FlowFailure extends Error {}
 async function wait(read, message) {
+  step = message;
   const deadline = Date.now() + 8000;
   while (Date.now() < deadline) {
     const value = read();
     if (value) return value;
     await tick();
   }
-  throw new Error(flow + ": " + message + " — " + document.body.innerText.slice(-450));
+  throw new FlowFailure("timeout");
 }
 function buttons(label, root = document) {
   return [...root.querySelectorAll("button")].filter(node =>
@@ -48,7 +52,7 @@ async function createTask(text) {
   await tap("오늘 할 일 입력 열기");
   await write(() => document.querySelector("#records-tasks form input:not([type=date]):not([type=time])"), text, "새 작업 입력");
   await tap("할 일 생성");
-  return wait(() => rowFor(text), "생성한 작업 " + text);
+  return wait(() => rowFor(text), "생성한 작업 확인");
 }
 const runId = Date.now().toString(36);
 
@@ -90,7 +94,7 @@ async function planning() {
   await wait(() => buttons("오늘 할 일에서 제거", rowFor(a)).length, "계획일 다시 지정");
   const rows = () => [...document.querySelectorAll("[data-task-row-id]")].filter(row => row === rowFor(a) || row === rowFor(b));
   const before = rows().map(row => row.dataset.taskRowId);
-  if (before.length !== 2) throw new Error("Expected two sortable tasks");
+  if (before.length !== 2) throw new FlowFailure("Expected two sortable tasks");
   const [first, second] = rows();
   first.querySelector("button[aria-label$='순서 변경']").dispatchEvent(new PointerEvent("pointerdown", {button: 0, bubbles: true}));
   await tick();
@@ -99,7 +103,7 @@ async function planning() {
   const box = second.getBoundingClientRect();
   const point = {clientX: box.left + 18, clientY: box.top + box.height * 0.72, bubbles: true, pointerId: 1};
   const hit = document.elementFromPoint(point.clientX, point.clientY);
-  if (hit?.closest("[data-task-row-id]") !== second) throw new Error("The reorder target is clipped");
+  if (hit?.closest("[data-task-row-id]") !== second) throw new FlowFailure("The reorder target is clipped");
   hit.dispatchEvent(new PointerEvent("pointermove", point));
   window.dispatchEvent(new PointerEvent("pointerup", point));
   await wait(() => rows()[0]?.dataset.taskRowId === before[1], "드래그 후 작업 순서");
@@ -164,6 +168,7 @@ async function projects() {
 }
 
 const notificationTask = "iOS native deadline fixture";
+const notificationToggle = () => document.querySelector('[aria-label="마감 알림 사용"]');
 async function notificationTime() {
   await tab("설정");
   const clock = () => document.querySelector('[aria-label="마감 알림 시각"]');
@@ -174,14 +179,21 @@ async function notificationTime() {
   await wait(() => clock()?.value === "09:11", "저장된 알림 시각");
 }
 async function createDeadline() {
+  // The permission UI test runs in a separate launch. Wait for the app to restore
+  // its enabled state and finish checking permission. Never enable it here.
+  await tab("설정");
+  await wait(() => {
+    const toggle = notificationToggle();
+    return toggle?.checked && !toggle.disabled;
+  }, "마감 알림 사용 설정 복원");
   await section("할 일");
-  const row = await createTask(notificationTask);
-  await tap("설명 · 하위 항목 · 반복 설정", row);
+  await createTask(notificationTask);
+  await click(() => rowFor(notificationTask)?.querySelector('[aria-label="설명 · 하위 항목 · 반복 설정"]'), "마감일 편집 열기");
   const future = new Date();
   future.setDate(future.getDate() + 6);
   const date = [future.getFullYear(), String(future.getMonth() + 1).padStart(2, "0"),
     String(future.getDate()).padStart(2, "0")].join("-");
-  await write(() => rowFor(notificationTask).querySelector('input[aria-label$=" 마감일"]'), date, "실제 마감일 지정");
+  await write(() => rowFor(notificationTask)?.querySelector('input[aria-label$=" 마감일"]'), date, "실제 마감일 지정");
   await wait(() => rowFor(notificationTask)?.innerText.includes("마감 " + date), "마감일 반영");
 }
 async function completeDeadline() {
@@ -190,5 +202,14 @@ async function completeDeadline() {
   await wait(() => !rowFor(notificationTask), "미완료 목록에서 제외");
 }
 
-await ({records, planning, overview, projects, notificationTime, createDeadline, completeDeadline})[flow]();
-return flow;
+try {
+  await ({records, planning, overview, projects, notificationTime, createDeadline, completeDeadline})[flow]();
+  return flow;
+} catch (error) {
+  const reason = error instanceof FlowFailure ? error.message : "script error";
+  const toggle = notificationToggle();
+  const status = toggle ? `enabled=${toggle.checked} disabled=${toggle.disabled}` : "toggle=absent";
+  const rows = document.querySelectorAll("[data-task-row-id]").length;
+  const alerts = document.querySelectorAll('[role="alert"]').length;
+  return { failure: `step=${step} reason=${reason} ${status} rows=${rows} alerts=${alerts}` };
+}

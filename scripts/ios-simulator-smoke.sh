@@ -56,14 +56,10 @@ ui_test -skip-testing:SmokeTests/IntegrationTests -skip-testing:SmokeTests/Notif
 ui_status=$?
 # AppIntentsTesting is a separate bundle so an Xcode/simulator-runtime mismatch
 # (the framework's private symbols are missing from the runtime) cannot hide the
-# other UI results. Only that exact load failure is downgraded to a warning.
+# other UI results. Preserve the exit code even when no tests could run.
 intent_log="$suite/intents.log"
 xcodebuild test -project "$suite/PersonalOSSmoke.xcodeproj" -scheme AppIntentSmoke   -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO   -resultBundlePath "$suite/intents.xcresult" 2>&1 | tee "$intent_log"
 intent_status=${PIPESTATUS[0]}
-if [[ $intent_status != 0 ]] && grep -q "Symbol not found: .*AppIntentsServices" "$intent_log"; then
-  echo "::warning::AppIntentsTesting could not load on this simulator runtime; App Intent entry tests were not executed."
-  intent_status=0
-fi
 (
   set -e
   before_reinstall=$(verify_records)
@@ -86,5 +82,5 @@ web_status=$?
   node scripts/ios-smoke-fixtures/verify.mjs "$fixture_dir/evidence.json"
 )
 integration_status=$?
-echo "Exit codes: UIKit=$ui_status intents=$intent_status reinstall=$restore_status WebView=$web_status local-integration=$integration_status"
-[[ $ui_status == 0 && $intent_status == 0 && $restore_status == 0 && $web_status == 0 && $integration_status == 0 ]]
+set -e
+node "$suite/report-results.mjs" "$suite" "$ui_status" "$intent_status" "$restore_status" "$web_status" "$integration_status"

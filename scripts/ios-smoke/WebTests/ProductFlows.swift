@@ -32,20 +32,27 @@ final class ProductFlows: XCTestCase {
     }
 
     private func runFlow(_ name: String) async throws {
+        print("[ProductFlows] phase=\(name) waiting for WebView")
         let web = try await productView()
         let resource = try XCTUnwrap(Bundle(for: ProductFlows.self).url(forResource: "flows", withExtension: "js"))
         let source = try String(contentsOf: resource, encoding: .utf8)
+        let result: Any?
         do {
-            let result = try await web.callAsyncJavaScript(source, arguments: ["flow": name], in: nil, contentWorld: .page)
-            XCTAssertEqual(result as? String, name)
+            result = try await web.callAsyncJavaScript(source, arguments: ["flow": name], in: nil, contentWorld: .page)
         } catch {
-            let error = error as NSError
-            let reason = error.userInfo["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription
-            let screen = try? await web.evaluateJavaScript("document.body.innerText.slice(-1200)")
-            throw NSError(domain: "PersonalOSWebTests", code: error.code, userInfo: [
-                NSLocalizedDescriptionKey: "\(name): \(reason)\n\(screen as? String ?? "")",
-            ])
+            // WebKit exception messages can include page data. Keep just the numeric error code.
+            throw flowFailure("phase=\(name) WebKit code=\((error as NSError).code)")
         }
+        guard result as? String == name else {
+            let detail = (result as? [String: String])?["failure"] ?? "unexpected script result"
+            throw flowFailure("phase=\(name) \(detail)")
+        }
+        print("[ProductFlows] phase=\(name) completed")
+    }
+
+    private func flowFailure(_ detail: String) -> NSError {
+        print("[ProductFlows] \(detail)")
+        return NSError(domain: "PersonalOSWebTests", code: 1, userInfo: [NSLocalizedDescriptionKey: detail])
     }
 
     func testMemoAndTaskEditsCompletionAndDeletion() async throws { try await runFlow("records") }
@@ -54,33 +61,45 @@ final class ProductFlows: XCTestCase {
     func testProjectWorkspaceAndWorkstreamEdits() async throws { try await runFlow("projects") }
     func testPrepareNotificationTime() async throws { try await runFlow("notificationTime") }
 
-    private func notificationRequests(count: Int) async throws -> [UNNotificationRequest] {
+    private func notificationRequests(phase: String, count: Int) async throws -> [UNNotificationRequest] {
         let deadline = Date().addingTimeInterval(15)
         var matching: [UNNotificationRequest] = []
+        var total = 0
         repeat {
             let requests: [UNNotificationRequest] = await withCheckedContinuation { continuation in
                 UNUserNotificationCenter.current().getPendingNotificationRequests { continuation.resume(returning: $0) }
             }
+            total = requests.count
             matching = requests.filter { $0.content.body.contains("iOS native deadline fixture") }
             if matching.count == count { break }
             try await Task.sleep(nanoseconds: 150_000_000)
         } while Date() < deadline
-        XCTAssertEqual(matching.count, count, "System pending requests: \(matching.map { $0.identifier })")
+        let detail = "phase=\(phase) expected=\(count) observed=\(matching.count) totalPending=\(total)"
+        guard matching.count == count else { throw flowFailure(detail) }
+        print("[ProductFlows] \(detail)")
         return matching
     }
 
     func testSystemNotificationRequestsAndTaskCompletion() async throws {
         try await runFlow("createDeadline")
-        let requests = try await notificationRequests(count: 4)
-        XCTAssertEqual(Set(requests.map { $0.content.title }), Set(["Personal OS · D-day", "Personal OS · D-1",
-                                                                    "Personal OS · D-2", "Personal OS · D-3"]))
-        for request in requests {
-            let trigger = try XCTUnwrap(request.trigger as? UNTimeIntervalNotificationTrigger)
-            XCTAssertFalse(trigger.repeats)
-            XCTAssertGreaterThan(try XCTUnwrap(trigger.nextTriggerDate()), Date())
+        let requests = try await notificationRequests(phase: "schedule", count: 4)
+        let expected = Set(["Personal OS · D-day", "Personal OS · D-1", "Personal OS · D-2", "Personal OS · D-3"])
+        let observed = Set(requests.map { $0.content.title })
+        guard observed == expected else {
+            throw flowFailure("phase=titles expected=\(expected.count) observed=\(observed.count) " +
+                              "matched=\(expected.intersection(observed).count) unexpected=\(observed.subtracting(expected).count)")
+        }
+        for (index, request) in requests.enumerated() {
+            let phase = "phase=trigger request=\(index + 1)/\(requests.count)"
+            guard let trigger = request.trigger as? UNTimeIntervalNotificationTrigger else {
+                throw flowFailure("\(phase) expected time interval trigger")
+            }
+            guard !trigger.repeats else { throw flowFailure("\(phase) unexpected repeat") }
+            guard let date = trigger.nextTriggerDate() else { throw flowFailure("\(phase) missing date") }
+            guard date > Date() else { throw flowFailure("\(phase) date is not in the future") }
         }
         try await runFlow("completeDeadline")
-        _ = try await notificationRequests(count: 0)
+        _ = try await notificationRequests(phase: "cancel", count: 0)
     }
 
     func testAccessibilityDynamicTypeResizesHome() async throws {
