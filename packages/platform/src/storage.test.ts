@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { STORAGE_KEY } from "@personal-os/data/storage";
 import { makeNote, makeSnapshot, makeTask } from "@personal-os/data/testing";
+import { loadSavedSupabaseConfig } from "./config";
 import { getOrCreateDevice } from "./device";
 import { NativeSnapshotStorage } from "./storage";
 
@@ -60,6 +61,53 @@ it("imports the previous web envelope including IDs and leaves the original read
   expect(snapshot.notes[0].id).toBe(previous.notes[0].id);
   expect(snapshot.tasks[0].id).toBe(previous.tasks[0].id);
   expect(JSON.parse(values.get(STORAGE_KEY)!).snapshot).toEqual(snapshot);
+});
+
+it.each([1, 2])("preserves a v%s installation through native migration and a cold start", async version => {
+  // Pin the old wire keys and shape independently of the current defaults.
+  const device = { ...existingDevice, id: "upgrade-device" };
+  const config = { supabaseUrl: "https://example.invalid", boundUserId: "owner", supabaseAnonKey: "fixture" };
+  const configKey = "localsyncmemo:supabase-config:v2";
+  const oldKey = `localsyncmemo:snapshot:v${version}`;
+  const audit = { updatedAt: device.lastSeenAt, deletedAt: null, deviceId: device.id };
+  const notes = [
+    { ...audit, id: "memo", title: "한글", content: "offline edit" },
+    { ...audit, id: "removed", title: "", content: "deleted", deletedAt: device.lastSeenAt },
+  ];
+  const tasks = [{ ...audit, id: "done", text: "완료", isDone: true, orderIndex: 0 }];
+  const syncState = {
+    version: 1, scope: { backend: config.supabaseUrl, userId: config.boundUserId },
+    cursor: { epoch: "fixture", revision: "9007199254740993" }, nextRevision: 3,
+    pending: [
+      { collection: "notes", id: "memo", revision: 1 },
+      { collection: "notes", id: "removed", revision: 2 },
+      { collection: "tasks", id: "done", revision: 3 },
+    ],
+  };
+  const raw = JSON.stringify({ version, snapshot: { notes, tasks, syncState, devices: [device] } });
+  values.set(oldKey, raw);
+  values.set("localsyncmemo:device:v1", JSON.stringify(device));
+  values.set(configKey, JSON.stringify({ version: 2, config }));
+  values.set("yeonsik-note-theme-mode", "dark");
+  invoke.mockResolvedValueOnce(null).mockResolvedValueOnce(undefined);
+  expect(await getOrCreateDevice()).toMatchObject({ id: device.id, name: device.name });
+
+  invoke.mockResolvedValueOnce(null).mockResolvedValueOnce(1);
+  const migrated = await new NativeSnapshotStorage().load();
+  expect(invoke).toHaveBeenLastCalledWith("save_local_snapshot", { expectedRevision: 0, snapshot: migrated });
+  expect(migrated).toMatchObject({ notes, tasks, syncState });
+  if (version === 1) expect(values.get(oldKey)).toBe(raw);
+  expect(STORAGE_KEY).toBe("localsyncmemo:snapshot:v2");
+
+  // An older WebView mirror must not replace the native checkpoint on restart.
+  values.set(STORAGE_KEY, JSON.stringify({ version: 2, snapshot: { notes: [], tasks: [] } }));
+  invoke.mockResolvedValueOnce({ version: 2, revision: 1, snapshot: structuredClone(migrated) });
+  const reopened = await new NativeSnapshotStorage().load();
+  expect(reopened).toEqual(migrated);
+  expect(JSON.parse(values.get(STORAGE_KEY)!).snapshot).toMatchObject({ notes, tasks, syncState });
+  expect(loadSavedSupabaseConfig()).toMatchObject(config);
+  expect(values.get("yeonsik-note-theme-mode")).toBe("dark");
+  expect(JSON.parse(values.get("localsyncmemo:device:v1")!).id).toBe(device.id);
 });
 
 it("leaves the WebView mirror untouched and revokes the previous revision on a damaged checkpoint", async () => {

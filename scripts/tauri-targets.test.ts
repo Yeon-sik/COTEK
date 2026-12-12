@@ -1,6 +1,18 @@
 import { resolve } from "node:path";
 import { loadConfigFromFile } from "vite";
 import { afterEach, expect, it, vi } from "vitest";
+import base from "../src-tauri/tauri.conf.json";
+import windows from "../src-tauri/tauri.windows.conf.json";
+
+it("keeps the Windows installer and native profile identity across display-name changes", () => {
+  const effective = { ...base, ...windows };
+  expect(effective).toMatchObject({
+    productName: "Yeonsik_Note",
+    mainBinaryName: "Yeonsik_Note",
+    identifier: "com.yeonsik.note",
+    bundle: { targets: "nsis" },
+  });
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();

@@ -3,8 +3,8 @@ import { readFile, writeFile } from "node:fs/promises";
 import { setTimeout as pause } from "node:timers/promises";
 
 const [port, step, evidencePath] = process.argv.slice(2);
-if (!["memo", "task", "verify", "reopen"].includes(step) || !evidencePath) {
-  throw Error("Expected port, memo/task/verify/reopen, and a test evidence path");
+if (!["memo", "task", "verify", "reopen", "upgrade", "damaged"].includes(step) || !evidencePath) {
+  throw Error("Expected port, memo/task/verify/reopen/upgrade/damaged, and a test evidence path");
 }
 async function until(check, description) {
   const deadline = Date.now() + 60000;
@@ -85,7 +85,13 @@ async function clickNavigation(label, button) {
 
 try {
   await until(() => evaluate('Boolean(document.querySelector("[aria-label=\'빠른 입력 열기\']"))'), "Missing home screen");
-  if (step === "verify" || step === "reopen") {
+  if (step === "damaged") {
+    await until(() => evaluate('document.body.innerText.includes("복구 사본")'), "Missing local recovery notice");
+    await pause(1500); // Wait beyond the normal debounced save.
+    assert.equal(await evaluate('localStorage.getItem("localsyncmemo:snapshot:v2") === null'), true,
+      "damaged checkpoint was mirrored");
+    console.log("damaged: verified recovery notice and no WebView snapshot write.");
+  } else if (step === "verify" || step === "reopen" || step === "upgrade") {
     const records = await inspectRecords();
     if (step === "verify") await writeFile(evidencePath, JSON.stringify(records));
     else assert.deepEqual(records, JSON.parse(await readFile(evidencePath, "utf8")), "cold start changed record, device or queued revision");
