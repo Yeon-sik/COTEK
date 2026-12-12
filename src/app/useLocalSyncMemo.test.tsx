@@ -382,7 +382,10 @@ describe("useLocalSyncMemo", () => {
     expect(storage.save).not.toHaveBeenCalled();
   });
 
-  it("does not overwrite data when the local snapshot cannot be loaded", async () => {
+  it("keeps read errors visible and blocks local writes, sign-in, manual and resumed sync, and finance reads", async () => {
+    const events = new EventTarget();
+    window.addEventListener = events.addEventListener.bind(events);
+    window.removeEventListener = events.removeEventListener.bind(events);
     const storage: StorageAdapter = {
       load: vi.fn(async () => {
         throw new Error("local read failed");
@@ -390,13 +393,29 @@ describe("useLocalSyncMemo", () => {
       save: vi.fn(async () => undefined),
     };
     const syncClient = new FakeSyncClient();
+    const financeRead = vi.spyOn(syncClient, "getFinanceDailySummaries");
 
-    const result = await renderHook(storage, syncClient);
+    await renderHook(storage, syncClient, null);
+    await act(async () => {
+      currentHook.addNote();
+      await expect(currentHook.captureTask("2026-08-01", "blocked")).rejects.toThrow();
+      await expect(currentHook.signIn("user@example.com", "password")).rejects.toThrow("로컬");
+      await expect(currentHook.loadFinanceDailySummaries("2026-08-01", "2026-08-31")).rejects.toThrow("로컬");
+      await currentHook.manualSync();
+      events.dispatchEvent(new Event("blur"));
+      events.dispatchEvent(new Event("focus"));
+      events.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
 
-    expect(result.isReady).toBe(false);
-    expect(result.error).toBe("local read failed");
-    expect(syncClient.trace).not.toContain("auth");
-    expect(syncClient.trace).not.toContain("pull");
+    expect(currentHook.isReady).toBe(false);
+    expect(currentHook.isAuthenticated).toBe(false);
+    expect(currentHook.saveState).toBe("error");
+    expect(currentHook.error).toBe("local read failed");
+    expect(currentHook.notes).toHaveLength(0);
+    expect(syncClient.trace).toEqual([]);
+    expect(financeRead).not.toHaveBeenCalled();
+    expect(storage.load).toHaveBeenCalledTimes(1);
     expect(storage.save).not.toHaveBeenCalled();
   });
 

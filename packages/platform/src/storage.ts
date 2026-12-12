@@ -31,13 +31,20 @@ export class NativeSnapshotStorage implements StorageAdapter {
   private revision: number | undefined;
 
   private restore(checkpoint: Checkpoint) {
-    const snapshot = normalizeSnapshot(checkpoint.snapshot);
+    let snapshot: LocalDataSnapshot;
+    try {
+      snapshot = normalizeSnapshot(checkpoint.snapshot);
+    } catch {
+      throw new Error("로컬 기록을 읽을 수 없어 저장과 동기화를 중단했습니다. 원본을 지우지 말고 복구 사본을 확인해 주세요.");
+    }
     this.revision = checkpoint.revision;
     mirror(snapshot);
     return snapshot;
   }
 
   async load(): Promise<LocalDataSnapshot> {
+    // A failed reload must invalidate any write permission from an older read.
+    this.revision = undefined;
     const checkpoint = await readNative();
     if (checkpoint) return this.restore(checkpoint);
     const legacy = await localStorageAdapter.load();
@@ -45,6 +52,7 @@ export class NativeSnapshotStorage implements StorageAdapter {
     try {
       await this.save(legacy);
     } catch (error) {
+      this.revision = undefined;
       // Another window may have finished migrating the same installation first.
       const migrated = await readNative();
       if (migrated) return this.restore(migrated);

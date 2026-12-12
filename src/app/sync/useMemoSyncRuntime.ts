@@ -590,7 +590,7 @@ export function useMemoSyncRuntime(
   }, [selectedNoteId, visibleNotes]);
 
   const manualSync = useCallback(async () => {
-    if (!device) {
+    if (localLoadFailed || !device) {
       return;
     }
 
@@ -666,6 +666,7 @@ export function useMemoSyncRuntime(
   }, [
     applyRemoteSnapshot,
     device,
+    localLoadFailed,
     snapshotRef,
     storage,
     syncClient,
@@ -731,6 +732,7 @@ export function useMemoSyncRuntime(
 
   const signIn = useCallback(
     async (email: string, password: string) => {
+      if (localLoadFailed) throw new Error("로컬 데이터를 읽지 못해 로그인할 수 없습니다.");
       const authState = await syncClient.signIn(email, password);
       if (!authState.userId) {
         throw new Error("인증된 사용자 ID를 확인하지 못했습니다.");
@@ -755,7 +757,7 @@ export function useMemoSyncRuntime(
       setSaveState("saving");
       setError(null);
     },
-    [activeRuntimeConfig, backend, snapshotRef, syncClient],
+    [activeRuntimeConfig, backend, localLoadFailed, snapshotRef, syncClient],
   );
 
   const signOut = useCallback(async () => {
@@ -768,9 +770,11 @@ export function useMemoSyncRuntime(
   }, [syncClient]);
 
   const loadFinanceDailySummaries = useCallback(
-    (fromDate: string, toDate: string) =>
-      syncClient.getFinanceDailySummaries(userId, fromDate, toDate),
-    [syncClient, userId],
+    async (fromDate: string, toDate: string) => {
+      if (localLoadFailed) throw new Error("로컬 데이터를 읽지 못해 재무 요약을 불러올 수 없습니다.");
+      return syncClient.getFinanceDailySummaries(userId, fromDate, toDate);
+    },
+    [localLoadFailed, syncClient, userId],
   );
 
   const setAutostartEnabled = useCallback(async (enabled: boolean) => {

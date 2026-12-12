@@ -62,6 +62,30 @@ it("imports the previous web envelope including IDs and leaves the original read
   expect(JSON.parse(values.get(STORAGE_KEY)!).snapshot).toEqual(snapshot);
 });
 
+it("leaves the WebView mirror untouched and revokes the previous revision on a damaged checkpoint", async () => {
+  const intact = makeSnapshot({ notes: [makeNote()] });
+  const storage = new NativeSnapshotStorage();
+  invoke.mockResolvedValueOnce({ version: 2, revision: 1, snapshot: intact });
+  await storage.load();
+  const mirror = values.get(STORAGE_KEY);
+  const damaged = { ...intact, notes: [...intact.notes, { ...makeNote({ id: "damaged" }), content: 42 }] };
+  invoke.mockResolvedValueOnce({ version: 2, revision: 2, snapshot: damaged });
+  await expect(storage.load()).rejects.toThrow("복구");
+  await expect(storage.save(makeSnapshot())).rejects.toThrow("먼저");
+  expect(values.get(STORAGE_KEY)).toBe(mirror);
+  expect(invoke.mock.calls.map(([name]) => name)).toEqual(["load_local_snapshot", "load_local_snapshot"]);
+});
+
+it("does not initialize a native checkpoint from a damaged WebView snapshot", async () => {
+  const raw = JSON.stringify({ version: 2, snapshot: { notes: {} } });
+  values.set(STORAGE_KEY, raw);
+  invoke.mockResolvedValueOnce(null);
+  const storage = new NativeSnapshotStorage();
+  await expect(storage.load()).rejects.toThrow("복구");
+  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(values.get(STORAGE_KEY)).toBe(raw);
+});
+
 it("recovers from a stale WebView on restart and surfaces native write conflicts", async () => {
   const native = makeSnapshot({ notes: [makeNote({ content: "saved before termination" })] });
   values.set(STORAGE_KEY, JSON.stringify({ version: 2, snapshot: makeSnapshot() }));

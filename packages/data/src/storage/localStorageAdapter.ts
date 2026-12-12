@@ -26,7 +26,7 @@ import type { LocalDataSnapshot } from "../snapshot";
 import { normalizeEntityAuditFields } from "@personal-os/domain/backfill";
 import { normalizeProjectGitHubIdentity } from "@personal-os/domain/project-github";
 import { createEmptySnapshot, type StorageAdapter } from "./storageAdapter";
-import { parseSyncState } from "../sync/syncState";
+import { parseSyncState, revisionKey, WRITE_COLLECTIONS } from "../sync/syncState";
 import { normalizeActionFields } from "@personal-os/domain/actions";
 import { parseTaskPlanningFields } from "./taskPlanningFields";
 
@@ -591,23 +591,27 @@ function isDevice(value: unknown): value is Device {
   );
 }
 
+const recoveryMessage = "저장된 기록의 형식이 올바르지 않아 저장과 동기화를 중단했습니다. 기존 데이터는 지우지 말고 복구 사본을 확인해 주세요.";
+
 function normalizeArray<T>(
   value: unknown,
   normalize: (item: unknown) => T | null,
 ): T[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  return value.flatMap((item) => {
+  // Older snapshots omit newer collections. A present but damaged collection
+  // must never be turned into an empty or partial collection on the next save.
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error(recoveryMessage);
+  return value.map((item) => {
     const normalized = normalize(item);
-    return normalized ? [normalized] : [];
+    if (normalized === null) throw new Error(recoveryMessage);
+    return normalized;
   });
 }
 
 export function normalizeSnapshot(value: unknown): LocalDataSnapshot {
-  if (!isRecord(value)) {
-    return createEmptySnapshot();
+  if (!isRecord(value) || Array.isArray(value) ||
+      !Object.keys(createEmptySnapshot()).some(key => key in value)) {
+    throw new Error(recoveryMessage);
   }
 
   const notes = normalizeArray(value.notes, normalizeNote);
@@ -630,9 +634,7 @@ export function normalizeSnapshot(value: unknown): LocalDataSnapshot {
     value.weightRecords,
     normalizeWeightRecord,
   );
-  const devices = Array.isArray(value.devices)
-    ? value.devices.filter(isDevice)
-    : [];
+  const devices = normalizeArray(value.devices, row => isDevice(row) ? row : null);
   const projects = normalizeArray(value.projects, normalizeProject);
   const projectMilestones = normalizeArray(
     value.projectMilestones,
@@ -667,18 +669,16 @@ export function normalizeSnapshot(value: unknown): LocalDataSnapshot {
     normalizeKnowledgeDocument,
   );
 
-  return {
+  const snapshot: LocalDataSnapshot = {
     notes,
     syncState: parseSyncState(value.syncState),
     tasks,
     workoutRecords,
     fitnessSharedWorkoutRecords,
     fitnessSummaryProjections,
-    fitnessNutritionSummaries: Array.isArray(value.fitnessNutritionSummaries)
-      ? normalizeArray(value.fitnessNutritionSummaries, (row) => {
-          try { return parseFitnessNutritionSummary(row); } catch { return null; }
-        })
-      : undefined,
+    fitnessNutritionSummaries: value.fitnessNutritionSummaries === undefined
+      ? undefined
+      : normalizeArray(value.fitnessNutritionSummaries, parseFitnessNutritionSummary),
     fitnessWeightRecords,
     mealRecords,
     weightRecords,
@@ -696,6 +696,16 @@ export function normalizeSnapshot(value: unknown): LocalDataSnapshot {
     workstreamActionDependencies,
     knowledgeDocuments,
   };
+
+  const pending = snapshot.syncState?.pending;
+  if (pending?.length) {
+    const missing = new Set(pending.map(revisionKey));
+    for (const [collection] of WRITE_COLLECTIONS) {
+      for (const { id } of snapshot[collection]) missing.delete(revisionKey({ collection, id }));
+    }
+    if (missing.size) throw new Error(recoveryMessage);
+  }
+  return snapshot;
 }
 
 function parseStoredValue(rawValue: string): LocalDataSnapshot {
@@ -711,6 +721,7 @@ function parseStoredValue(rawValue: string): LocalDataSnapshot {
 
 export class LocalStorageAdapter implements StorageAdapter {
   private expectedRaw: string | null | undefined;
+  private loadFailed = false;
 
   private async locked<T>(operation: () => T): Promise<T> {
     if (typeof navigator !== "undefined" && navigator.locks) {
@@ -740,8 +751,10 @@ export class LocalStorageAdapter implements StorageAdapter {
         }
         const snapshot = rawValue === null ? createEmptySnapshot() : parseStoredValue(rawValue);
         this.expectedRaw = rawValue;
+        this.loadFailed = false;
         return snapshot;
       } catch {
+        this.loadFailed = true;
         throw new Error("로컬 데이터 전환 또는 읽기에 실패했습니다. 기존 데이터는 지우지 말고 저장 공간과 복구 사본을 확인해 주세요.");
       }
     });
@@ -753,6 +766,7 @@ export class LocalStorageAdapter implements StorageAdapter {
     }
 
     return this.locked(() => {
+      if (this.loadFailed) throw new Error(recoveryMessage);
       const current = window.localStorage.getItem(STORAGE_KEY);
       if (this.expectedRaw !== undefined && current !== this.expectedRaw) {
         throw new Error("다른 창에서 데이터가 변경되었습니다. 이 창의 미저장 내용을 복사한 뒤 다시 열어 주세요.");

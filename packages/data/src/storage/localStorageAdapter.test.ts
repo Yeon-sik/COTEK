@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LocalDataSnapshot } from "../snapshot";
-import { LocalStorageAdapter } from "./localStorageAdapter";
+import { LocalStorageAdapter, STORAGE_KEY as CURRENT_KEY } from "./localStorageAdapter";
 import { createEmptySnapshot } from "./storageAdapter";
-import { makeSnapshot, makeTask, makeWorkoutRecord } from "../../testing/fixtures";
+import { makeNote, makeSnapshot, makeTask, makeWorkoutRecord } from "../../testing/fixtures";
 import { initializeSyncState } from "../sync/syncState";
 
 const STORAGE_KEY = "localsyncmemo:snapshot:v1";
@@ -47,6 +47,44 @@ beforeEach(() => {
 });
 
 describe("LocalStorageAdapter", () => {
+  it.each([1, 2])("does not migrate or save over a v%s snapshot with a damaged pending note", async version => {
+    const first = makeNote({ id: "n1" });
+    const second = makeNote({ id: "n2" });
+    const snapshot = initializeSyncState(makeSnapshot({ notes: [first, second] }), null, second.deviceId);
+    const raw = JSON.stringify({ version, snapshot: { ...snapshot, notes: [first, { ...second, content: 42 }] } });
+    const key = version === 1 ? STORAGE_KEY : CURRENT_KEY;
+    browserStorage.setItem(key, raw);
+    const adapter = new LocalStorageAdapter();
+    await expect(adapter.load()).rejects.toThrow("기존 데이터는 지우지 말고");
+    await expect(adapter.save(createEmptySnapshot())).rejects.toThrow();
+    expect(browserStorage.getItem(key)).toBe(raw);
+    if (version === 1) expect(browserStorage.getItem(CURRENT_KEY)).toBeNull();
+
+    browserStorage.setItem(key, JSON.stringify({ version, snapshot }));
+    const restored = await adapter.load();
+    expect(restored.syncState?.pending).toEqual(snapshot.syncState?.pending);
+    await adapter.save(restored);
+    expect((await new LocalStorageAdapter().load()).notes.map(row => row.id)).toEqual(["n1", "n2"]);
+  });
+
+  it.each([
+    null, [], "invalid", {}, { notes: {} }, { tasks: null }, { projects: [null] },
+    { devices: [{}] }, { fitnessNutritionSummaries: [false] }, { fitnessNutritionSummaries: {} },
+  ])("rejects malformed stored data without rewriting the envelope (%j)", async snapshot => {
+    const raw = JSON.stringify({ version: 2, snapshot });
+    browserStorage.setItem(CURRENT_KEY, raw);
+    await expect(new LocalStorageAdapter().load()).rejects.toThrow("기존 데이터는 지우지 말고");
+    expect(browserStorage.getItem(CURRENT_KEY)).toBe(raw);
+  });
+
+  it("preserves an orphaned pending revision for recovery instead of silently resaving it", async () => {
+    const note = makeNote();
+    const snapshot = initializeSyncState(makeSnapshot({ notes: [note] }), null, note.deviceId);
+    const raw = JSON.stringify({ version: 2, snapshot: { ...snapshot, notes: [] } });
+    browserStorage.setItem(CURRENT_KEY, raw);
+    await expect(new LocalStorageAdapter().load()).rejects.toThrow("기존 데이터는 지우지 말고");
+    expect(browserStorage.getItem(CURRENT_KEY)).toBe(raw);
+  });
 
   it.each([1, 2])("preserves new Task details, recurrence and completion provenance after v%s reload", async version => {
     const task = makeTask({ isDone: true, completedAt: "2026-11-07T01:00:00Z", skippedAt: null,
