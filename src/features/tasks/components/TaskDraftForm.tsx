@@ -19,6 +19,7 @@ interface TaskDraftFormProps {
   onDraftDueDateChange: (value: string) => void;
   onDraftDueTimeChange: (value: string) => void;
   onDraftModeChange: (mode: DraftMode) => void;
+  onSubmitDraft: () => void;
 }
 
 export function TaskDraftForm({
@@ -33,26 +34,27 @@ export function TaskDraftForm({
   onDraftDueDateChange,
   onDraftDueTimeChange,
   onDraftModeChange,
+  onSubmitDraft,
 }: TaskDraftFormProps) {
+  if (!isVisible) return null;
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (draft.trim()) onSubmitDraft();
   }
 
   return (
     <form
       onSubmit={handleSubmit}
       onBlur={onBlur}
-      className={
-        isVisible
-          ? "shrink-0 border-b border-slate-200 bg-slate-50 p-2 dark:border-neutral-800 dark:bg-neutral-950"
-          : "sr-only"
-      }
+      className="shrink-0 border-b border-slate-200 bg-slate-50 p-2 dark:border-neutral-800 dark:bg-neutral-950"
     >
       <div className="mb-2 grid grid-cols-2 gap-1 rounded-md border border-slate-200 bg-white p-1 dark:border-neutral-800 dark:bg-black">
         <button
           type="button"
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => onDraftModeChange("today")}
+          aria-pressed={draftMode === "today"}
           className={
             draftMode === "today"
               ? "h-8 rounded-md bg-fuchsia-600 text-xs font-semibold text-white"
@@ -65,6 +67,7 @@ export function TaskDraftForm({
           type="button"
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => onDraftModeChange("deadline")}
+          aria-pressed={draftMode === "deadline"}
           className={
             draftMode === "deadline"
               ? "h-8 rounded-md bg-sky-700 text-xs font-semibold text-white"
@@ -82,6 +85,12 @@ export function TaskDraftForm({
         id="task-draft"
         value={draft}
         onChange={(event) => onDraftChange(event.target.value)}
+        enterKeyHint="done"
+        onKeyDown={event => {
+          if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) {
+            event.preventDefault();
+          }
+        }}
         className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none dark:border-neutral-800 dark:bg-black dark:text-neutral-100 dark:placeholder:text-neutral-500"
         placeholder={
           draftMode === "today" ? "오늘 실제로 할 일" : "마감일이 있는 할 일"
@@ -127,6 +136,13 @@ export function TaskDraftForm({
           </label>
         </div>
       ) : null}
+      <button
+        type="submit"
+        disabled={!draft.trim()}
+        className="mt-2 min-h-11 w-full rounded-md bg-indigo-700 px-3 text-sm font-semibold text-white disabled:opacity-50"
+      >
+        할 일 저장
+      </button>
     </form>
   );
 }

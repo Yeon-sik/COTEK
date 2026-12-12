@@ -99,7 +99,7 @@ export function HeaderBar({
             className="h-4 w-4 shrink-0 text-teal-700 dark:text-teal-300"
             aria-hidden="true"
           />
-          <span className="min-w-0 truncate">
+          <span className="min-w-0 truncate" title={device?.name}>
             {device?.name ?? "기기 확인 중"}
           </span>
         </div>
@@ -109,7 +109,7 @@ export function HeaderBar({
             className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300"
             aria-hidden="true"
           />
-          <span className="min-w-0 truncate">{getSaveLabel(saveState)}</span>
+          <span role="status" className="min-w-0 truncate">{getSaveLabel(saveState)}</span>
         </div>
 
         <div

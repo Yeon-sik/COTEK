@@ -1,6 +1,7 @@
 import {
   KeyboardEvent,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -13,6 +14,7 @@ import {
 import type { DesktopQuickCaptureShortcutStatus } from "@personal-os/platform/desktop/quickCapture";
 import { isAndroidLikeRuntime } from "@personal-os/platform/capabilities";
 import type { QuickCaptureMode } from "./quickCaptureParser";
+import { isComposingKey, shouldSaveMultiline } from "./quickInputKeys";
 
 interface QuickCapturePanelProps {
   isOpen: boolean;
@@ -25,11 +27,9 @@ interface QuickCapturePanelProps {
 }
 
 function getShortcutLabel(status: DesktopQuickCaptureShortcutStatus): string {
-  if (!status.supported) {
-    return "Ctrl+K";
-  }
-
-  return status.registered ? status.shortcut : "사용 불가";
+  if (!status.supported) return "앱 안 Ctrl+K";
+  const globalHint = status.registered ? status.shortcut : "단축키 사용 불가";
+  return `앱 안 Ctrl+K · 전역 ${globalHint}`;
 }
 
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
@@ -55,6 +55,9 @@ export function QuickCapturePanel({
   const [saveError, setSaveError] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const hintId = useId();
+  const errorId = useId();
+  const mobile = isAndroidLikeRuntime();
 
   useEffect(() => {
     if (!isOpen) {
@@ -62,9 +65,14 @@ export function QuickCapturePanel({
     }
 
     setSaveError(null);
-    window.requestAnimationFrame(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const frame = window.requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      if (opener?.isConnected) opener.focus();
+    };
   }, [isOpen]);
 
   if (!isOpen) {
@@ -80,6 +88,7 @@ export function QuickCapturePanel({
 
       if (!saved) {
         setSaveError("입력 내용을 확인하세요.");
+        inputRef.current?.focus();
         return;
       }
 
@@ -87,6 +96,7 @@ export function QuickCapturePanel({
       setSaveError(null);
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "로컬 저장에 실패했습니다. 다시 저장해 주세요.");
+      inputRef.current?.focus();
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -94,17 +104,14 @@ export function QuickCapturePanel({
   }
 
   function handlePanelKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (isComposingKey(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       if (!savingRef.current) onClose();
       return;
     }
 
-    if (
-      event.key === "Enter" &&
-      !event.shiftKey &&
-      !event.nativeEvent.isComposing
-    ) {
+    if (event.target === inputRef.current && shouldSaveMultiline(event, mobile)) {
       event.preventDefault();
       submitDraft();
       return;
@@ -154,7 +161,7 @@ export function QuickCapturePanel({
             <div className="text-sm font-semibold tracking-normal">
               빠른 입력
             </div>
-            {!isAndroidLikeRuntime() && <div className="mt-0.5 truncate text-[11px] text-neutral-400">
+            {!mobile && <div className="mt-0.5 truncate text-[11px] text-neutral-400">
               {getShortcutLabel(shortcutStatus)}
             </div>}
           </div>
@@ -202,22 +209,28 @@ export function QuickCapturePanel({
           </button>
         </div>
 
+        <p id={hintId} className="mt-3 text-xs opacity-80">
+          {mobile ? "Enter 줄바꿈 · 저장 버튼으로 완료" : "Enter 저장 · Shift+Enter 줄바꿈"}
+        </p>
         <textarea
           ref={inputRef}
           aria-label={mode === "memo" ? "메모 입력" : "할 일 입력"}
+          aria-invalid={Boolean(saveError)}
+          aria-describedby={saveError ? `${hintId} ${errorId}` : hintId}
+          enterKeyHint={mobile ? "enter" : undefined}
           readOnly={saving}
           value={draft}
           onChange={(event) => {
             setDraft(event.target.value);
             setSaveError(null);
           }}
-          rows={5}
-          className="mt-3 min-h-32 w-full resize-none rounded-md border border-white/10 bg-black px-3 py-3 text-sm leading-6 text-white outline-none transition placeholder:text-neutral-600 focus:border-teal-400 focus:ring-2 focus:ring-teal-400/20"
+          rows={mobile ? 3 : 5}
+          className="mt-1 min-h-32 w-full resize-none rounded-md border border-white/10 bg-black px-3 py-3 text-sm leading-6 text-white outline-none transition placeholder:text-neutral-600 focus:border-teal-400 focus:ring-2 focus:ring-teal-400/20"
           placeholder={mode === "memo" ? "메모 입력" : "할 일 입력"}
         />
 
         <div className="mt-3 flex min-h-9 items-center gap-2">
-          <div role="alert" className="min-w-0 flex-1 text-xs text-red-300">
+          <div id={errorId} role="alert" className="min-w-0 flex-1 text-xs text-red-300">
             {saveError}
           </div>
           <button

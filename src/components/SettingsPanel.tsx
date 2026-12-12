@@ -91,8 +91,7 @@ export function SettingsPanel({
           onChangeThemeMode={onChangeThemeMode}
         />
         <DeadlineNotificationSettingsSection notifications={deadlineNotifications} />
-        <DbEditorLauncher />
-        <KnowledgeVaultSettingsSection vault={knowledgeVault} />
+        {iosNavigation && <KnowledgeVaultSettingsSection vault={knowledgeVault} />}
         <SupabaseSettingsSection
           authEmail={authEmail}
           isAuthenticated={isAuthenticated}
@@ -106,7 +105,6 @@ export function SettingsPanel({
           onSignIn={onSignIn}
           onSignOut={onSignOut}
         />
-        <GitHubSettingsSection onRefreshGitHubStatus={onRefreshGitHubStatus} />
         {iosNavigation && (
           <section className="rounded-md border border-slate-200 bg-white p-3 dark:border-neutral-800 dark:bg-black">
             <h2 className="text-sm font-semibold">iPhone에서 앱 열기</h2>
@@ -135,6 +133,16 @@ export function SettingsPanel({
           activeDevices={activeDevices}
           currentDeviceId={currentDeviceId}
         />
+        <details className="rounded-md border border-slate-200 px-3 dark:border-neutral-800">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">
+            고급 설정 · GitHub 연결{!iosNavigation && " · 지식 저장소"} · 데이터베이스
+          </summary>
+          <div className="space-y-3 pb-3">
+            <GitHubSettingsSection onRefreshGitHubStatus={onRefreshGitHubStatus} />
+            {!iosNavigation && <KnowledgeVaultSettingsSection vault={knowledgeVault} />}
+            <DbEditorLauncher />
+          </div>
+        </details>
       </div>
     </section>
   );

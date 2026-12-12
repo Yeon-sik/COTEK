@@ -78,6 +78,7 @@ async function records() {
   await click(findNote, "저장한 메모 다시 선택");
   await wait(() => document.querySelector('[aria-label="메모 내용"]').textContent.includes("Edited in the running app"), "수정한 메모 본문 복원");
   await tap("메모 삭제", findNote().parentElement);
+  await tap("메모 삭제 확정", findNote().parentElement);
   await wait(() => !findNote(), "메모 삭제 반영");
 }
 
@@ -96,7 +97,7 @@ async function planning() {
   const before = rows().map(row => row.dataset.taskRowId);
   if (before.length !== 2) throw new FlowFailure("Expected two sortable tasks");
   const [first, second] = rows();
-  first.querySelector("button[aria-label$='순서 변경']").dispatchEvent(new PointerEvent("pointerdown", {button: 0, bubbles: true}));
+  first.querySelector("button[aria-label$='순서 변경']").dispatchEvent(new PointerEvent("pointerdown", {button: 0, bubbles: true, pointerId: 1}));
   await tick();
   second.scrollIntoView({block: "center", behavior: "instant"});
   await tick();

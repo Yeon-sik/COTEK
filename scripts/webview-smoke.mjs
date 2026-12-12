@@ -3,8 +3,8 @@ import { readFile, writeFile } from "node:fs/promises";
 import { setTimeout as pause } from "node:timers/promises";
 
 const [port, step, evidencePath] = process.argv.slice(2);
-if (!["memo", "task", "verify", "reopen", "upgrade", "damaged"].includes(step) || !evidencePath) {
-  throw Error("Expected port, memo/task/verify/reopen/upgrade/damaged, and a test evidence path");
+if (!["memo", "task", "verify", "reopen", "upgrade", "damaged", "interactions"].includes(step) || !evidencePath) {
+  throw Error("Expected port, memo/task/verify/reopen/upgrade/damaged/interactions, and a test evidence path");
 }
 async function until(check, description) {
   const deadline = Date.now() + 60000;
@@ -33,10 +33,10 @@ await new Promise((resolve, reject) => {
   socket.addEventListener("error", reject, { once: true });
 });
 let serial = 0;
-function evaluate(expression) {
+function evaluate(expression, timeout = 10000) {
   const id = ++serial;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { socket.removeEventListener("message", listener); reject(Error("WebView timed out")); }, 10000);
+    const timer = setTimeout(() => { socket.removeEventListener("message", listener); reject(Error("WebView timed out")); }, timeout);
     function listener(event) {
       const msg = JSON.parse(event.data);
       if (msg.id !== id) return;
@@ -83,10 +83,41 @@ async function clickNavigation(label, button) {
     '); if (!button) return false; button.click(); return true; })()'), "Missing navigation button: " + button);
 }
 
+async function verifyMemoControls() {
+  await evaluate('document.querySelector("#records-memo [aria-label=\'메모 삭제\']").click()');
+  await until(() => evaluate('Boolean(document.querySelector("#records-memo [aria-label=\'메모 삭제 확정\']"))'),
+    "Memo deletion must ask for confirmation");
+  await evaluate('document.querySelector("#records-memo [aria-label=\'메모 삭제 확인\'] button").click()');
+  await until(() => evaluate('!document.querySelector("#records-memo [aria-label=\'메모 삭제 확인\']")'),
+    "Memo deletion did not cancel");
+  for (const [query, count] of [["missing fixture", 0], ["SMOKE MEMO", 1]]) {
+    await evaluate(`(() => {
+      const field = document.querySelector('#records-memo [aria-label="메모 검색"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${JSON.stringify(query)});
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await until(() => evaluate(`document.querySelectorAll("#records-memo [data-note-id]").length === ${count}`),
+      "Unexpected memo search results after cancelled deletion");
+  }
+}
+
 try {
   await until(() => evaluate('Boolean(document.querySelector("[aria-label=\'빠른 입력 열기\']"))'), "Missing home screen");
-  if (step === "damaged") {
+  if (step === "interactions") {
+    // Reuse only the shared DOM flows in a fresh Windows profile. Native iOS
+    // permissions, notifications, workspaces and file pickers need their own host.
+    const script = await readFile(new URL("./ios-smoke/WebTests/flows.js", import.meta.url), "utf8");
+    for (const flow of ["records", "planning", "overview"]) {
+      const result = await evaluate(`(async (flow) => {\n${script}\n})(${JSON.stringify(flow)})`, 45000);
+      assert.equal(result, flow, result?.failure || "Unexpected WebView result for " + flow);
+      console.log("Windows WebView2 interactions: " + flow + " passed.");
+    }
+  } else if (step === "damaged") {
     await until(() => evaluate('document.body.innerText.includes("복구 사본")'), "Missing local recovery notice");
+    await clickNavigation("주요 화면", "기록");
+    await clickNavigation("기록 분류", "할 일");
+    await until(() => evaluate('document.querySelector("#records-tasks")?.innerText.includes("기록 입력을 중지했습니다")'),
+      "Task input is still available on a damaged store");
     await pause(1500); // Wait beyond the normal debounced save.
     assert.equal(await evaluate('localStorage.getItem("localsyncmemo:snapshot:v2") === null'), true,
       "damaged checkpoint was mirrored");
@@ -98,6 +129,17 @@ try {
     await clickNavigation("주요 화면", "기록");
     await clickNavigation("기록 분류", "메모");
     await until(() => evaluate('document.querySelector("#records-memo")?.innerText.includes("Local smoke memo")'), "Memo missing from Records");
+    if (step === "verify") {
+      await verifyMemoControls();
+      await clickNavigation("기록 분류", "전체");
+      await until(() => evaluate(`(() => {
+        const region = document.querySelector('[aria-label="선택 날짜 기록"]');
+        const jump = region && [...document.querySelectorAll("button[aria-controls]")].find(b => b.getAttribute("aria-controls") === region.id);
+        jump?.click();
+        return !!region && document.activeElement === region;
+      })()`), "Selected date jump did not transfer focus");
+      console.log("verify: confirmed memo search, cancelled deletion and selected date focus.");
+    }
     await clickNavigation("기록 분류", "할 일");
     await until(() => evaluate('[...document.querySelectorAll("#records-tasks input")].some(el => el.value === "Local smoke task")'), "Task missing from Records");
     console.log(step + ": verified native records, device identity, offline queue and Records screens.");

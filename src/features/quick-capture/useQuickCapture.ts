@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatLocalDate } from "@personal-os/domain/dates";
+import { isComposingKey } from "./quickInputKeys";
 import {
   DEFAULT_QUICK_CAPTURE_SHORTCUT,
   getGlobalShortcutRegistrationState,
@@ -144,6 +145,7 @@ export function useQuickCapture({
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || isComposingKey(event)) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         open();

@@ -94,6 +94,7 @@ function clickButton(label: string, navLabel?: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   harness.isDesktop = true;
+  harness.runtime.isReady = true;
   harness.runtime.tasks = [];
   harness.runtime.projects = [];
   harness.runtime.selectedProjectId = null;
@@ -103,6 +104,21 @@ beforeEach(() => {
 afterEach(() => { act(() => renderer.unmount()); });
 
 describe("Personal OS four-tab navigation", () => {
+  it("does not accept drafts until the local store can receive writes", () => {
+    harness.runtime.isReady = false;
+    act(() => renderer.update(<App />));
+    clickButton("활동 날짜 열기");
+    expect(renderer.root.findAllByProps({ "data-panel": "records" })).toHaveLength(0);
+    clickButton("메모", "기록 분류");
+    expect(renderer.root.findAllByProps({ "data-panel": "memo" })).toHaveLength(0);
+    clickButton("할 일", "기록 분류");
+    expect(renderer.root.findAllByProps({ "data-panel": "tasks" })).toHaveLength(0);
+    expect(JSON.stringify(renderer.toJSON())).toContain("로컬 저장소 준비 중입니다.");
+    harness.runtime.isReady = true;
+    act(() => renderer.update(<App />));
+    expect(renderer.root.findByProps({ "data-panel": "tasks" })).toBeDefined();
+  });
+
   it("opens the actual task detail from home and routes app connection settings", () => {
     harness.runtime.tasks = [task({ id: "agenda-task" })];
     act(() => renderer.update(<App />));

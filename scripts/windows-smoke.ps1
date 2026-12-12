@@ -22,7 +22,11 @@ $port = $listener.LocalEndpoint.Port
 $listener.Stop()
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=$port"
 $evidence = Join-Path $scratch.FullName "record-ids.json"
-foreach ($step in @("memo", "task", "verify", "reopen", "upgrade", "damaged")) {
+foreach ($step in @("memo", "task", "verify", "reopen", "upgrade", "damaged", "interactions")) {
+    if ($step -eq "interactions") {
+        $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $scratch.FullName "ControlsWebView"
+        New-Item -ItemType Directory -Path $env:WEBVIEW2_USER_DATA_FOLDER | Out-Null
+    }
     if ($step -eq "upgrade") {
         # Reproduce a WebView-only install using the v2 mirror from our own
         # synthetic run. Retain the original checkpoint outside the app profile.

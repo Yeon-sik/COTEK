@@ -169,8 +169,8 @@ export function RecordCalendar({
   }
 
   return (
-    <div className="rounded-md border border-slate-300 bg-white p-2 dark:border-neutral-800 dark:bg-black">
-      <div className="mb-2 flex items-center justify-between gap-2">
+    <div className="shrink-0 overflow-x-auto rounded-md border border-slate-300 bg-white p-2 dark:border-neutral-800 dark:bg-black">
+      <div className="sticky left-0 mb-2 flex items-center justify-between gap-2 [&>button]:h-11 [&>button]:w-11">
         <button
           type="button"
           onClick={() => moveMonth(-1)}
@@ -201,14 +201,14 @@ export function RecordCalendar({
         </button>
       </div>
 
-      <div className="grid grid-cols-7 gap-0.5 text-center text-[11px] font-semibold text-slate-500 dark:text-neutral-400">
+      <div className="grid min-w-[320px] grid-cols-7 gap-0.5 text-center text-[11px] font-semibold text-slate-500 dark:text-neutral-400">
         {weekDays.map((day) => (
           <div key={day} className="py-1">
             {day}
           </div>
         ))}
       </div>
-      <div className="mt-0.5 grid grid-cols-7 gap-0.5">
+      <div className="mt-0.5 grid min-w-[320px] grid-cols-7 gap-0.5">
         {monthCells.map((date, index) => {
           const markers = date ? markerByDate[date] : null;
           const finance = date ? financeByDate[date] : null;
@@ -222,6 +222,8 @@ export function RecordCalendar({
               key={date}
               type="button"
               aria-label={`${date} · 일정 ${schedule.confirmed}개 · 후보 ${schedule.candidates}개`}
+              aria-pressed={isSelected}
+              aria-current={isToday ? "date" : undefined}
               onClick={() => {
                 onSelectDate(date);
               }}

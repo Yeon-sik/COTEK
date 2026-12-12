@@ -1,5 +1,5 @@
 import { ArrowUpRight, ClipboardList, FolderKanban, NotebookPen, Plus } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { LocalDataSnapshot } from "../../types";
 import type { SyncStatus } from "@personal-os/data/sync";
 import { getSyncStatusLabel } from "../../components/syncStatusPresentation";
@@ -27,6 +27,7 @@ export interface HomePanelProps {
 
 export function HomePanel({ snapshot, syncStatus, onOpenRecords, onOpenProjects, onQuickCapture, onOpenAction, connectedApps, today: dateOverride, now: nowOverride }: HomePanelProps) {
   const clock = useCurrentTime();
+  const [showActivity, setShowActivity] = useState(false);
   const now = nowOverride ?? (dateOverride ? Date.parse(dateOverride + "T12:00:00+09:00") : clock);
   const today = dateOverride ?? calendarDate(now);
   const todayRecords = useMemo(() => getRecordsForDate(snapshot, today), [snapshot, today]);
@@ -104,7 +105,12 @@ export function HomePanel({ snapshot, syncStatus, onOpenRecords, onOpenProjects,
               <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-neutral-500" aria-hidden="true" />
             </button>
           </section>
-        <ActivityHeatmap snapshot={snapshot} today={today} onOpenDate={(date) => onOpenRecords("all", date)} onOpenProjects={onOpenProjects} />
+        <details onToggle={event => setShowActivity(event.currentTarget.open)}>
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">활동 기록 · 최근 26주</summary>
+          {showActivity && (
+            <ActivityHeatmap snapshot={snapshot} today={today} onOpenDate={(date) => onOpenRecords("all", date)} onOpenProjects={onOpenProjects} />
+          )}
+        </details>
       </div>
     </section>
   );

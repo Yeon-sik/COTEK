@@ -236,7 +236,11 @@ export function App() {
               />
             ) : activeView === "records" ? (
               <RecordHub activeSection={recordSection} selectedDate={selectedDate} onChangeSection={setRecordSection}>
-                {recordSection === "all" ? (
+                {!memo.isReady && recordSection !== "fitness" ? (
+                  <p role="status" className="p-3 text-sm">
+                    {memo.error ? "저장소를 열 수 없어 기록 입력을 중지했습니다." : "로컬 저장소 준비 중입니다."}
+                  </p>
+                ) : recordSection === "all" ? (
                   <RecordsPanel
                     snapshot={snapshot}
                     selectedDate={selectedDate}
@@ -343,6 +347,7 @@ export function App() {
           title="빠른 입력"
         >
           <CaptureIcon className="h-5 w-5" aria-hidden="true" />
+          {!getPlatformCapabilities().isIOS && <span className="text-sm font-semibold">빠른 입력</span>}
         </button>
 
         <QuickCapturePanel

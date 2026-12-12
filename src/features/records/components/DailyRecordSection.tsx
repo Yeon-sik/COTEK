@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Trash2 } from "lucide-react";
+import { confirmUserAction } from "@personal-os/platform/confirm";
 
 // 선택 날짜의 기록 묶음을 제목, 개수, 빈 상태와 함께 렌더링합니다.
 export function DailySection({
@@ -69,10 +70,12 @@ export function DeleteItemButton({
   return (
     <button
       type="button"
-      onClick={onDelete}
+      onClick={async () => {
+        if (await confirmUserAction(`${label} 작업을 진행할까요?`)) onDelete();
+      }}
       title={label}
       aria-label={label}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-300 text-slate-500 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:border-neutral-800 dark:text-neutral-400 dark:hover:border-red-900 dark:hover:bg-red-950/30 dark:hover:text-red-200"
+      className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-slate-300 text-slate-500 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:border-neutral-800 dark:text-neutral-400 dark:hover:border-red-900 dark:hover:bg-red-950/30 dark:hover:text-red-200"
     >
       <Trash2 className="h-4 w-4" aria-hidden="true" />
     </button>

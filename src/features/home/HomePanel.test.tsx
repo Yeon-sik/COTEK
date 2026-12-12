@@ -4,6 +4,14 @@ import { HomePanel } from "./HomePanel";
 import { getRecordsForDate } from "@personal-os/data/records";
 import { emptySnapshot, entity, projection, task } from "./testFixtures";
 
+function expandActivity(renderer: ReactTestRenderer) {
+  expect(renderer.root.findAllByProps({ "aria-label": "일별 기록 활동" })).toHaveLength(0);
+  const summary = renderer.root.findAllByType("summary").find(node => node.children.join("").includes("최근 26주"));
+  expect(summary).toBeDefined();
+  act(() => summary!.parent!.props.onToggle({ currentTarget: { open: true } }));
+  expect(renderer.root.findByProps({ "aria-label": "일별 기록 활동" })).toBeDefined();
+}
+
 describe("HomePanel entry points", () => {
   it("opens the existing calendar, task screen, projects, capture and health summary", () => {
     const records = vi.fn();
@@ -48,6 +56,7 @@ describe("HomePanel entry points", () => {
     act(() => {
       renderer = create(<HomePanel snapshot={snapshot} syncStatus={{ mode: "synced", label: "Synced", detail: "", isOnline: true, lastSyncedAt: null, isConfigured: true }} today="2026-10-02" onOpenRecords={records} onOpenProjects={vi.fn()} onQuickCapture={vi.fn()} />);
     });
+    expandActivity(renderer);
     const dayButton = renderer.root.findAllByType("button").find((entry) => typeof entry.props["aria-label"] === "string" && entry.props["aria-label"].startsWith("2026년 10월 1일"));
     expect(dayButton).toBeDefined();
     act(() => dayButton!.props.onClick());
@@ -83,6 +92,7 @@ describe("HomePanel entry points", () => {
     act(() => {
       renderer = create(<HomePanel snapshot={snapshot} syncStatus={{ mode: "local-only", label: "Local only", detail: "", isOnline: false, lastSyncedAt: null, isConfigured: false }} today="2026-10-02" onOpenRecords={records} onOpenProjects={projects} onQuickCapture={vi.fn()} />);
     });
+    expandActivity(renderer);
     const dayButton = renderer.root.findAllByType("button").find((entry) => typeof entry.props["aria-label"] === "string" && entry.props["aria-label"].startsWith("2026년 10월 1일"));
     expect(dayButton).toBeDefined();
     act(() => dayButton!.props.onClick());

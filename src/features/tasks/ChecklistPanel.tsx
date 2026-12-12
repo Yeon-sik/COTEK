@@ -108,6 +108,8 @@ export function ChecklistPanel({
   const dragOverTaskIdRef = useRef<string | null>(null);
   const dragOverPlacementRef = useRef<TaskDropPlacement>("before");
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const addButtonRef = useRef<HTMLButtonElement | null>(null);
+  const returnFocusAfterSubmit = useRef(false);
   const isDraftFormVisible =
     isAdding || Boolean(draft) || Boolean(draftDueDate) || Boolean(draftDueTime);
   const canSubmitDraft = draft.trim().length > 0;
@@ -115,8 +117,11 @@ export function ChecklistPanel({
   useEffect(() => {
     if (isAdding) {
       inputRef.current?.focus();
+    } else if (!isDraftFormVisible && returnFocusAfterSubmit.current) {
+      returnFocusAfterSubmit.current = false;
+      addButtonRef.current?.focus();
     }
-  }, [isAdding, draftMode]);
+  }, [isAdding, draftMode, isDraftFormVisible]);
 
   useEffect(() => {
     if (!draggedTaskId) {
@@ -139,6 +144,12 @@ export function ChecklistPanel({
       clearDragState();
     }
 
+    function handleWindowKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      clearDragState();
+    }
+
     const previousUserSelect = document.body.style.userSelect;
     document.body.style.userSelect = "none";
     window.addEventListener("pointermove", handleWindowPointerMove, {
@@ -148,9 +159,9 @@ export function ChecklistPanel({
     window.addEventListener("pointerup", handleWindowPointerUp, {
       capture: true,
     });
-    window.addEventListener("pointercancel", handleWindowPointerUp, {
-      capture: true,
-    });
+    window.addEventListener("pointercancel", clearDragState, true);
+    window.addEventListener("keydown", handleWindowKeyDown, true);
+    window.addEventListener("blur", clearDragState);
 
     return () => {
       document.body.style.userSelect = previousUserSelect;
@@ -160,9 +171,9 @@ export function ChecklistPanel({
       window.removeEventListener("pointerup", handleWindowPointerUp, {
         capture: true,
       });
-      window.removeEventListener("pointercancel", handleWindowPointerUp, {
-        capture: true,
-      });
+      window.removeEventListener("pointercancel", clearDragState, true);
+      window.removeEventListener("keydown", handleWindowKeyDown, true);
+      window.removeEventListener("blur", clearDragState);
     };
   }, [draggedTaskId, onReorder]);
 
@@ -182,6 +193,7 @@ export function ChecklistPanel({
       onAdd(nextText, nextDueDate, nextDueTime, null);
     }
 
+    returnFocusAfterSubmit.current = true;
     setDraft("");
     setDraftDueDate("");
     setDraftDueTime("");
@@ -281,8 +293,11 @@ export function ChecklistPanel({
   }
 
   function renderList(items: Task[], emptyText: string) {
+    // Completion history is chronological. A dirty editor also freezes the list order.
+    const canReorder = status !== "completed" && !editingLayout;
     return <ChecklistTaskList key={listRevision} onDirtyChange={onTaskDirtyChange} dragOverPlacement={dragOverPlacement} dragOverTaskId={dragOverTaskId}
       draggedTaskId={draggedTaskId} emptyText={emptyText} items={items} today={today}
+      onReorder={canReorder ? onReorder : undefined}
       onDelete={onDelete} onPointerDown={handlePointerDown} onToggle={onToggle}
       onUpdatePlannedDate={onUpdatePlannedDate} onUpdateSchedule={onUpdateSchedule} onUpdateText={onUpdateText}
       onUpdateDetails={onUpdateDetails} onSkipOccurrence={onSkipOccurrence} />;
@@ -303,6 +318,7 @@ export function ChecklistPanel({
         </div>
         <button
           type="button"
+          ref={addButtonRef}
           onClick={handleHeaderAction}
           disabled={isDraftFormVisible && !canSubmitDraft}
           className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-indigo-700 text-white transition hover:bg-indigo-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 dark:disabled:bg-neutral-800 dark:disabled:text-neutral-500"
@@ -331,6 +347,7 @@ export function ChecklistPanel({
         onDraftDueDateChange={handleDraftDueDateChange}
         onDraftDueTimeChange={setDraftDueTime}
         onDraftModeChange={setDraftMode}
+        onSubmitDraft={submitDraft}
       />
 
       <div className="space-y-2 border-b border-slate-200 p-2 dark:border-neutral-800">

@@ -1,5 +1,5 @@
 import { confirmUserAction } from "@personal-os/platform/confirm";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type {
   BackfillInput,
   LocalDataSnapshot,
@@ -10,7 +10,7 @@ import type {
 } from "@personal-os/data/sync";
 import { QuickActionOverlay } from "../command-center/quickActions/QuickActionOverlay";
 import { useQuickActionState } from "../command-center/quickActions/useQuickActionState";
-import { formatLocalDate } from "@personal-os/domain/dates";
+import { formatKoreanDate, formatLocalDate } from "@personal-os/domain/dates";
 import { useFinanceCalendar } from "../finance/useFinanceCalendar";
 import { FinanceDailyCard } from "./components/FinanceDailyCard";
 import { RecordsOverview } from "./components/RecordsOverview";
@@ -79,6 +79,8 @@ export function RecordsPanel({
   onToggleTask,
 }: RecordsPanelProps) {
   const today = formatLocalDate();
+  const selectedRecordsId = useId();
+  const selectedRecordsRef = useRef<HTMLDivElement>(null);
   const [visibleMonth, setVisibleMonth] = useState(selectedDate);
   const [calendarView, setCalendarView] = useState<"month" | "week" | "day">("month");
   const [importOpen, setImportOpen] = useState(false);
@@ -171,6 +173,17 @@ export function RecordsPanel({
         onVisibleMonthChange={setVisibleMonth}
       /> : <ScheduleTimeline tasks={calendarSnapshot.tasks} selectedDate={selectedDate} view={calendarView} onSelectDate={onSelectDate} onOpenTask={actionActions ? openTask : undefined} />}
 
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span aria-live="polite" aria-atomic="true" className="text-sm font-semibold">
+          선택한 날짜 · {formatKoreanDate(selectedDate)}
+        </span>
+        <button type="button" className={actionButtonClass} aria-controls={selectedRecordsId}
+          onClick={() => {
+            selectedRecordsRef.current?.scrollIntoView({ block: "start" });
+            selectedRecordsRef.current?.focus({ preventScroll: true });
+          }}>기록 보기</button>
+      </div>
+
       <FinanceDailyCard
         financeEnabled={financeEnabled}
         financeError={financeError}
@@ -182,17 +195,20 @@ export function RecordsPanel({
         selectedFinance={selectedFinance}
       />
 
-      <SelectedDateRecords
-        onOpenTask={actionActions ? openTask : undefined}
-        onDeleteNote={onDeleteNote}
-        onDeleteTask={onDeleteTask}
-        onOpenBackfillAction={openBackfillAction}
-        onOpenQuickAction={openQuickAction}
-        onToggleTask={onToggleTask}
-        records={selectedRecords}
-        selectedDate={selectedDate}
-        today={today}
-      />
+      <div id={selectedRecordsId} ref={selectedRecordsRef} tabIndex={-1} role="region"
+        aria-label="선택 날짜 기록" className="rounded-md focus-visible:outline focus-visible:outline-2">
+        <SelectedDateRecords
+          onOpenTask={actionActions ? openTask : undefined}
+          onDeleteNote={onDeleteNote}
+          onDeleteTask={onDeleteTask}
+          onOpenBackfillAction={openBackfillAction}
+          onOpenQuickAction={openQuickAction}
+          onToggleTask={onToggleTask}
+          records={selectedRecords}
+          selectedDate={selectedDate}
+          today={today}
+        />
+      </div>
       <details className="rounded-md border border-slate-300 bg-white p-3 dark:border-neutral-800 dark:bg-black" open={undated.length > 0 || undefined}>
         <summary className="cursor-pointer py-2 text-sm font-semibold">날짜 미정 {undated.length}개</summary>
         {undated.length === 0 ? <p className="py-2 text-sm text-slate-600 dark:text-neutral-300">날짜가 없는 일정이 없습니다.</p> :

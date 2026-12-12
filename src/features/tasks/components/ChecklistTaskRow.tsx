@@ -26,6 +26,9 @@ interface ChecklistTaskRowProps {
   onDirtyChange?: (id: string, dirty: boolean) => void;
   today: string;
   onDelete: (taskId: string) => void;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onMove?: (direction: -1 | 1, trigger: HTMLButtonElement) => void;
   onPointerDown: (
     event: ReactPointerEvent<HTMLButtonElement>,
     taskId: string,
@@ -50,6 +53,9 @@ export function ChecklistTaskRow({
   onDirtyChange,
   today,
   onDelete,
+  canMoveUp,
+  canMoveDown,
+  onMove,
   onPointerDown,
   onToggle,
   onUpdatePlannedDate,
@@ -99,9 +105,18 @@ export function ChecklistTaskRow({
       <div className="flex min-h-8 items-center gap-1.5">
         <button
           type="button"
-          onPointerDown={(event) => onPointerDown(event, task.id)}
-          className="inline-flex min-h-11 min-w-11 shrink-0 touch-none cursor-grab items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 active:cursor-grabbing dark:text-neutral-500 dark:hover:bg-neutral-900 dark:hover:text-neutral-200"
-          title="순서 변경"
+          data-reorder-handle=""
+          disabled={!onMove}
+          onPointerDown={onMove ? (event) => onPointerDown(event, task.id) : undefined}
+          onKeyDown={event => {
+            if (!onMove || event.nativeEvent.isComposing || event.keyCode === 229) return;
+            if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+            event.preventDefault();
+            onMove(event.key === "ArrowUp" ? -1 : 1, event.currentTarget);
+          }}
+          className="inline-flex min-h-11 min-w-11 shrink-0 touch-none cursor-grab items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 active:cursor-grabbing disabled:cursor-default disabled:opacity-40 dark:text-neutral-500 dark:hover:bg-neutral-900 dark:hover:text-neutral-200"
+          title={onMove ? "드래그하거나 위·아래 방향키로 순서 변경" : "현재 목록은 순서가 고정됩니다"}
+          aria-keyshortcuts={onMove ? "ArrowUp ArrowDown" : undefined}
           aria-label={`${task.text || "할 일"} 순서 변경`}
         >
           <GripVertical className="h-4 w-4" aria-hidden="true" />
@@ -127,6 +142,7 @@ export function ChecklistTaskRow({
         />
         <button
           type="button"
+          aria-pressed={task.plannedDate === today}
           onClick={() => leaveDetails(() =>
             onUpdatePlannedDate(
               task.id,
@@ -186,6 +202,28 @@ export function ChecklistTaskRow({
         {task.projectActionId && <span>프로젝트 작업 연결됨</span>}
       </div>}
       {detailsOpen && <div className="space-y-3 border-t border-slate-200 p-2 dark:border-neutral-800">
+        {onMove && (canMoveUp || canMoveDown) && (
+          <div role="group" aria-label={`${task.text || "할 일"} 순서 이동`} className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={!canMoveUp}
+              onClick={event => onMove(-1, event.currentTarget)}
+              aria-label={`${task.text || "할 일"} 위로 이동`}
+              className="inline-flex min-h-11 items-center justify-center gap-1 rounded-md border border-slate-300 text-sm disabled:opacity-40 dark:border-neutral-700"
+            >
+              <ChevronUp size={16} aria-hidden="true" /> 위로 이동
+            </button>
+            <button
+              type="button"
+              disabled={!canMoveDown}
+              onClick={event => onMove(1, event.currentTarget)}
+              aria-label={`${task.text || "할 일"} 아래로 이동`}
+              className="inline-flex min-h-11 items-center justify-center gap-1 rounded-md border border-slate-300 text-sm disabled:opacity-40 dark:border-neutral-700"
+            >
+              <ChevronDown size={16} aria-hidden="true" /> 아래로 이동
+            </button>
+          </div>
+        )}
         {imported ? <div className="space-y-2">
           <ActionSummary task={task} />
           <p className="text-xs text-slate-600 dark:text-neutral-300">공식 일정과 출처는 전체 기록 달력의 일정 상세에서 수정하세요.</p>

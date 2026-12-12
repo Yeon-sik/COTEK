@@ -120,7 +120,7 @@ export function DevControlPanel({
 
   return (
     <div className="os-project-content flex h-full min-h-0 flex-col gap-3 overflow-auto pr-1">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-slate-950 dark:text-neutral-50">
             프로젝트
@@ -129,9 +129,10 @@ export function DevControlPanel({
             프로젝트 운영 상태를 한눈에 확인하세요
           </p>
         </div>
-        <div className="flex flex-wrap justify-end gap-2">
+        <div role="group" aria-label="프로젝트 도구" className="flex flex-wrap gap-2 [&>button]:min-h-11">
           <button
             type="button"
+            aria-pressed={activeSection === "projects"}
             onClick={() => setActiveSection("projects")}
             className={
               activeSection === "projects"
@@ -143,6 +144,7 @@ export function DevControlPanel({
           </button>
           <button
             type="button"
+            aria-pressed={activeSection === "workstreams"}
             onClick={() => setActiveSection("workstreams")}
             className={
               activeSection === "workstreams"
