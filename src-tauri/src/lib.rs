@@ -339,7 +339,7 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
     )?;
 
     let mut tray_builder = TrayIconBuilder::with_id("main-tray")
-        .tooltip("Yeonsik's Note")
+        .tooltip("COTEK")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
