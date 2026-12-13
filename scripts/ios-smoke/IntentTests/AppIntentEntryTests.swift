@@ -1,7 +1,9 @@
 import AppIntentsTesting
 import XCTest
 
-final class AppIntentEntryTests: AppTestCase {
+final class AppIntentEntryTests: XCTestCase {
+    let app = XCUIApplication(bundleIdentifier: "com.yeonsik.note")
+
     @MainActor
     private func runFromBackground(_ intentName: String) async throws {
         continueAfterFailure = false

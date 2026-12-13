@@ -177,4 +177,4 @@ final class PersonalMobile: Plugin, UIDocumentPickerDelegate, UNUserNotification
 }
 
 @_cdecl("init_plugin_personal_mobile")
-func initPlugin() -> Plugin { PersonalMobile() }
+public func initPlugin() -> Plugin { PersonalMobile() }

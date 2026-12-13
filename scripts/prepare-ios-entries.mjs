@@ -34,7 +34,7 @@ export function prepareIOSEntries(directory) {
   const project = xcodeproj && join(directory, xcodeproj, "project.pbxproj");
   if (initial === updated && project && existsSync(project)) {
     const generated = readFileSync(project, "utf8");
-    if (["PersonalOSIntents.swift", "HomeScreenActions.m", "AppShortcuts.xcstrings"].every(source => generated.includes(source))) return;
+    if (["PersonalOSIntents.swift", "HomeScreenActions.m", "AppShortcuts.strings"].every(source => generated.includes(source))) return;
   }
   if (updated !== initial) writeFileSync(spec, updated);
   const result = spawnSync("xcodegen", ["generate", "--spec", spec], { cwd: directory, stdio: "inherit" });

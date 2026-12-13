@@ -10,15 +10,12 @@ if (process.argv.includes("--android") || process.env.TAURI_ENV_PLATFORM === "an
   const target = join(android, "java/com/yeonsik/note");
   mkdirSync(target, { recursive: true });
   copyFileSync(join(root, "src-tauri/android/DeadlineAlarmPlugin.kt"), join(target, "DeadlineAlarmPlugin.kt"));
-  copyFileSync(join(root, "src-tauri/android/CredentialContext.kt"), join(target, "CredentialContext.kt"));
   const activityFile = join(target, "MainActivity.kt");
   const activity = readFileSync(activityFile, "utf8");
-  const initialize = "CredentialContext.initialize(applicationContext)";
-  if (!activity.includes(initialize)) {
-    const updated = activity.replace(/(override fun onCreate\(savedInstanceState: Bundle\?\)\s*\{)/, `$1\n    ${initialize}`);
-    if (updated === activity) throw new Error("MainActivity does not contain the expected Tauri onCreate entry point.");
-    writeFileSync(activityFile, updated);
-  }
+  // Existing generated projects can still contain the old initializer.
+  // Tauri already initializes the same NDK context during activity startup.
+  const updated = activity.replace(/^[ \t]*CredentialContext\.initialize\(applicationContext\)[ \t]*\r?\n/m, "");
+  if (updated !== activity) writeFileSync(activityFile, updated);
   let manifest = readFileSync(manifestPath, "utf8");
   if (!manifest.includes("android.permission.SCHEDULE_EXACT_ALARM")) {
     manifest = manifest.replace(/(<manifest\b[^>]*>)/, '$1\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />');

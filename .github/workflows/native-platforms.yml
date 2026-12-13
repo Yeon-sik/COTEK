@@ -133,7 +133,7 @@ jobs:
           project="$RUNNER_TEMP/ios-test-compile"
           cp -R scripts/ios-smoke "$project"
           (cd "$project" && xcodegen generate)
-          for suite in PersonalOSSmoke ProductWebSmoke; do
+          for suite in PersonalOSSmoke AppIntentSmoke ProductWebSmoke; do
             xcodebuild -quiet build-for-testing -project "$project/PersonalOSSmoke.xcodeproj" -scheme "$suite" -destination 'generic/platform=iOS Simulator'
           done
       - name: Run the installed iPhone app
