@@ -12,6 +12,10 @@ final class SystemInteractionTests: AppTestCase {
         button.tap()
     }
 
+    private var homeCaptureAction: XCUIElement {
+        app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "빠른 입력")).firstMatch
+    }
+
     private func tapContent(_ button: XCUIElement) {
         XCTAssertTrue(button.waitForExistence(timeout: 12), app.debugDescription)
         let limits = app.frame
@@ -51,7 +55,8 @@ final class SystemInteractionTests: AppTestCase {
         for (label, name) in [("화이트", "Light"), ("다크", "Dark")] {
             tapContent(app.buttons[label].firstMatch)
             tab("홈")
-            XCTAssertTrue(app.buttons["빠른 입력 열기"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(homeCaptureAction.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(homeCaptureAction.isHittable, app.debugDescription)
             for item in ["홈", "기록", "프로젝트", "설정"] {
                 let button = app.tabBars.buttons.matching(NSPredicate(format: "label == %@", item)).firstMatch
                 XCTAssertTrue(button.isHittable, item)
@@ -92,13 +97,14 @@ final class SystemInteractionTests: AppTestCase {
         app.launch()
         tab("기록")
         tapContent(app.webViews.descendants(matching: .any).matching(identifier: "할 일").firstMatch)
-        let search = app.webViews.descendants(matching: .any).matching(identifier: "할 일 검색").firstMatch
+        let searchField = app.webViews.searchFields["할 일 검색"].firstMatch
+        let search = searchField.exists ? searchField : app.webViews.textFields["할 일 검색"].firstMatch
         tapContent(search)
         search.typeText(fixture)
         let done = app.toolbars.buttons.matching(NSPredicate(format: "label IN %@", ["Done", "완료"])).firstMatch
         if done.exists && done.isHittable { done.tap() }
         tapContent(app.buttons["설명 · 하위 항목 · 반복 설정"].firstMatch)
-        let draft = app.webViews.descendants(matching: .any).matching(identifier: "새 하위 항목").firstMatch
+        let draft = app.webViews.textFields.matching(identifier: "새 하위 항목").firstMatch
         tapContent(draft)
         draft.typeText("Keep this draft")
         if done.exists && done.isHittable { done.tap() }
@@ -115,7 +121,7 @@ final class SystemInteractionTests: AppTestCase {
     private func selectHomeAction(_ label: String) {
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let icon = springboard.icons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Yeonsik")).firstMatch
+        let icon = springboard.icons.matching(NSPredicate(format: "label == %@", "COTEK")).firstMatch
         for _ in 0..<4 {
             if icon.exists && icon.isHittable { break }
             springboard.swipeLeft()
@@ -130,7 +136,7 @@ final class SystemInteractionTests: AppTestCase {
 
     func testSpringBoardQuickCaptureAndTodayActions() {
         app.launch()
-        XCTAssertTrue(app.buttons["빠른 입력 열기"].firstMatch.waitForExistence(timeout: 35), app.debugDescription)
+        XCTAssertTrue(homeCaptureAction.waitForExistence(timeout: 35), app.debugDescription)
         selectHomeAction("빠른 입력")
         let field = app.webViews.descendants(matching: .any).matching(identifier: "할 일 입력").firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 15), app.debugDescription)
