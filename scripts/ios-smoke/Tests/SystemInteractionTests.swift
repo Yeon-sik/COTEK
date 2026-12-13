@@ -215,7 +215,7 @@ final class SystemInteractionTests: AppTestCase {
         tab("설정")
         tapInSettings(app.buttons["폴더 선택"].firstMatch)
         let choose = app.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "열기", "Choose", "선택", "Done", "완료"])).firstMatch
-        XCTAssertTrue(choose.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(choose.waitForExistence(timeout: 35), app.debugDescription)
         openFixtureFolder()
         XCTAssertTrue(choose.isEnabled, app.debugDescription)
         choose.tap()

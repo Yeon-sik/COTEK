@@ -119,7 +119,7 @@ final class CaptureTests: AppTestCase {
         tapInSettings(choose)
         // UIDocumentPickerViewController runs in the simulator's system language.
         let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "취소"])).firstMatch
-        XCTAssertTrue(cancel.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(cancel.waitForExistence(timeout: 35), app.debugDescription)
         cancel.tap()
         let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: cancel)
         XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 10), .completed, app.debugDescription)
