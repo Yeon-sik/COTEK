@@ -25,6 +25,16 @@ codesign --verify "$host"
 shopt -s nullglob
 runs=("$derived"/Build/Products/*.xctestrun)
 [[ ${#runs[@]} -eq 1 ]]
+if [[ -f .cotek-public-stage ]]; then
+  xcodebuild test-without-building -xctestrun "${runs[0]}" \
+    -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
+    -only-testing:ProductWebTests/ProductFlows/testMemoAndTaskEditsCompletionAndDeletion \
+    -only-testing:ProductWebTests/ProductFlows/testTaskPlanningRecurrenceAndReorder \
+    -only-testing:ProductWebTests/ProductFlows/testCalendarHealthAndAppearance \
+    -only-testing:ProductWebTests/ProductFlows/testProjectWorkspaceAndWorkstreamEdits \
+    -resultBundlePath "$suite/web-result.xcresult"
+  exit 0
+fi
 status=0
 xcodebuild test-without-building -xctestrun "${runs[0]}" \
   -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \

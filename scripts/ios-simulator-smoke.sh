@@ -85,6 +85,16 @@ verify_records() {
   container=$(xcrun simctl get_app_container "$device" com.yeonsik.note data)
   python3 scripts/ios-smoke/verify-storage.py "$container"
 }
+# Public has its own bundle and no personal connection fixtures.
+if [[ -f .cotek-public-stage ]]; then
+  ui_test -only-testing:SmokeTests/CaptureTests/testSaveTerminateAndReopen -resultBundlePath "$suite/result.xcresult"
+  before_reinstall=$(verify_records)
+  xcrun simctl install "$device" "$app"
+  after_reinstall=$(verify_records)
+  [[ "$before_reinstall" == "$after_reinstall" ]]
+  bash scripts/ios-smoke/web-tests.sh "$device" "$app" "$suite"
+  exit 0
+fi
 # Keep independent results when one UI assertion fails. Each destructive reset
 # is limited to the simulator created by this script.
 set +e

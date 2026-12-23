@@ -1,4 +1,10 @@
-param([string]$Binary = "src-tauri/target/debug/Yeonsik_Note.exe")
+param(
+    [string]$Binary = "src-tauri/target/debug/Yeonsik_Note.exe",
+    [ValidateSet("personal", "public")][string]$Edition = "personal",
+    [switch]$CheckSoma
+)
+$nativeFolder = if ($Edition -eq "public") { "cotek-public" } else { "personal-os" }
+if ($CheckSoma -and -not $env:SOMA_TEST_ACCOUNTS) { throw "Missing local lab fixtures." }
 $ErrorActionPreference = "Stop"
 $executable = (Resolve-Path -LiteralPath $Binary).Path
 $scratch = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("personal-os-smoke-" + [guid]::NewGuid()))
@@ -22,7 +28,10 @@ $port = $listener.LocalEndpoint.Port
 $listener.Stop()
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=$port"
 $evidence = Join-Path $scratch.FullName "record-ids.json"
-foreach ($step in @("memo", "task", "verify", "reopen", "upgrade", "damaged", "interactions")) {
+$steps = @("memo", "task", "verify", "reopen", "upgrade")
+if ($CheckSoma) { $steps += "soma" }
+$steps += @("damaged", "interactions")
+foreach ($step in $steps) {
     if ($step -eq "interactions") {
         $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $scratch.FullName "ControlsWebView"
         New-Item -ItemType Directory -Path $env:WEBVIEW2_USER_DATA_FOLDER | Out-Null
@@ -30,14 +39,14 @@ foreach ($step in @("memo", "task", "verify", "reopen", "upgrade", "damaged", "i
     if ($step -eq "upgrade") {
         # Reproduce a WebView-only install using the v2 mirror from our own
         # synthetic run. Retain the original checkpoint outside the app profile.
-        $native = Join-Path $scratch.FullName "WebView\personal-os\snapshot-v2.json"
+        $native = Join-Path $scratch.FullName "WebView\$nativeFolder\snapshot-v2.json"
         $backup = Join-Path $scratch.FullName "pre-upgrade.json"
         Move-Item -LiteralPath $native -Destination $backup
     }
     if ($step -eq "damaged") {
         # A separate, newly created profile. Never modify the previous run's checkpoint.
         $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $scratch.FullName "DamagedWebView"
-        $profile = New-Item -ItemType Directory -Path (Join-Path $env:WEBVIEW2_USER_DATA_FOLDER "personal-os")
+        $profile = New-Item -ItemType Directory -Path (Join-Path $env:WEBVIEW2_USER_DATA_FOLDER $nativeFolder)
         $checkpoint = Join-Path $profile.FullName "snapshot-v2.json"
         $broken = '{"version":2,"revision":1,"snapshot":{"notes":[{"id":"n1","title":"fixture","content":42,"deviceId":"test","updatedAt":"2026-10-01T00:00:00Z","deletedAt":null}],"tasks":[]}}'
         [IO.File]::WriteAllText($checkpoint, $broken)
@@ -46,7 +55,7 @@ foreach ($step in @("memo", "task", "verify", "reopen", "upgrade", "damaged", "i
     $errLog = Join-Path $scratch.FullName "$step.err"
     $app = Start-Process -FilePath $executable -WorkingDirectory $scratch.FullName -WindowStyle Hidden -PassThru -RedirectStandardError $errLog
     try {
-        & node (Join-Path $PSScriptRoot "webview-smoke.mjs") $port $step $evidence
+        & node (Join-Path $PSScriptRoot "webview-smoke.mjs") $port $step $evidence $Edition
         if ($LASTEXITCODE -ne 0) {
             Get-Content -LiteralPath $errLog -Tail 12
             $app.Refresh()

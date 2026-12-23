@@ -1,5 +1,6 @@
 // Executed by XCTest inside the archived application's WKWebView. Drive React
 // through its normal controls. No storage, HTTP or Tauri command is invoked here.
+const publicEdition = document.documentElement.dataset.cotekEdition === "public";
 const tick = (ms = 45) => new Promise(resolve => setTimeout(resolve, ms));
 // Report only steps defined by this fixture. Do not copy WebView text or exception messages into CI.
 let step = "start";
@@ -129,10 +130,12 @@ async function overview() {
   await wait(() => buttons("주")[0]?.getAttribute("aria-pressed") === "true", "주간 달력");
   await tap("일");
   await wait(() => buttons("일")[0]?.getAttribute("aria-pressed") === "true", "일간 달력");
-  await section("건강");
-  await tap("통계");
-  await wait(() => document.querySelector("#records-fitness")?.innerText.includes("운동 요약") &&
-    document.querySelector("#records-fitness")?.innerText.includes("식단 요약"), "건강 기간별 통계");
+  if (!publicEdition) {
+    await section("건강");
+    await tap("통계");
+    await wait(() => document.querySelector("#records-fitness")?.innerText.includes("운동 요약") &&
+      document.querySelector("#records-fitness")?.innerText.includes("식단 요약"), "건강 기간별 통계");
+  }
   await tab("설정");
   for (const label of ["다크", "화이트", "시스템"]) {
     await tap(label);
@@ -149,8 +152,10 @@ async function projects() {
   await tap("새 프로젝트");
   await write(() => fieldByLabel("이름"), name, "프로젝트 이름");
   const projectForm = fieldByLabel("이름").closest("form");
-  await click(() => [...projectForm.querySelectorAll("label")].find(label =>
-    label.textContent.trim() === "GitHub 미연결")?.querySelector("input"), "GitHub 미연결");
+  if (!publicEdition) {
+    await click(() => [...projectForm.querySelectorAll("label")].find(label =>
+      label.textContent.trim() === "GitHub 미연결")?.querySelector("input"), "GitHub 미연결");
+  }
   await tap("저장", projectForm);
   await wait(() => [...document.querySelectorAll("h1")].some(heading => heading.textContent.trim() === name), "새 프로젝트 작업 공간");
   await tap("계획");

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { setTimeout as pause } from "node:timers/promises";
 
-const [port, step, evidencePath] = process.argv.slice(2);
-if (!["memo", "task", "verify", "reopen", "upgrade", "damaged", "interactions"].includes(step) || !evidencePath) {
+const [port, step, evidencePath, edition = "personal"] = process.argv.slice(2);
+if (!["memo", "task", "verify", "reopen", "upgrade", "damaged", "interactions", "soma"].includes(step) || !evidencePath) {
   throw Error("Expected port, memo/task/verify/reopen/upgrade/damaged/interactions, and a test evidence path");
 }
 async function until(check, description) {
@@ -21,7 +21,14 @@ const target = await until(async () => {
     const response = await fetch("http://127.0.0.1:" + port + "/json/list", { signal: AbortSignal.timeout(2000) });
     const pages = await response.json();
     targetStatus = JSON.stringify(pages.map(({ type, url }) => ({ type, url })));
-    return pages.find(page => page.type === "page" && /tauri\.localhost|tauri:\/\/localhost/.test(page.url));
+    // Android can leave a detached WebView in /json/list after first-launch
+    // activity recreation. A stale target still has the URL but cannot receive IPC.
+    return pages.find(page => {
+      if (page.type !== "page" || !/tauri\.localhost|tauri:\/\/localhost/.test(page.url)) return false;
+      if (!page.description?.startsWith("{")) return true;
+      const view = JSON.parse(page.description);
+      return view.attached !== false && view.empty !== true && view.visible !== false;
+    });
   } catch (error) {
     targetStatus = error.cause?.code ?? error.message;
     return null;
@@ -103,11 +110,35 @@ async function verifyMemoControls() {
 
 try {
   await until(() => evaluate('Boolean(document.querySelector("[aria-label=\'빠른 입력 열기\']"))'), "Missing home screen");
-  if (step === "interactions") {
+  if (step === "soma") {
+    const records = await inspectRecords();
+    const isPublic = edition === "public";
+    const fixture = JSON.parse(await readFile(process.env.SOMA_TEST_ACCOUNTS, "utf8")).a;
+    assert.ok(fixture.email.endsWith("@example.test"));
+    await clickNavigation("주요 화면", "설정");
+    await until(() => evaluate('document.querySelector(\'[aria-label="SOMA 이메일"]\') && !document.querySelector(\'[aria-label="SOMA 이메일"]\').form.querySelector("button").disabled'), "Missing SOMA login");
+    assert.equal(await evaluate('document.body.textContent.includes("GitHub 연결")'), !isPublic);
+    if (isPublic) {
+      for (const command of ["load_runtime_config", "github_config_status", "knowledge_vault_get_config", "db_editor_pat_status"]) {
+        const rejected = await evaluate('window.__TAURI_INTERNALS__.invoke(' + JSON.stringify(command) + ').then(() => false, () => true)');
+        assert.equal(rejected, true, command);
+      }
+    }
+    await evaluate('(() => { const f=document.querySelector(\'[aria-label="SOMA 이메일"]\').form; f.elements.email.value='
+      + JSON.stringify(fixture.email) + '; f.elements.password.value=' + JSON.stringify(fixture.password)
+      + '; f.requestSubmit(); })()');
+    await until(() => evaluate('document.body.innerText.includes("SOMA 로그아웃")'), "Login failed");
+    assert.equal(await evaluate('window.__TAURI_INTERNALS__.invoke("soma_profile").then(p => Boolean(p.soma_user_id) && !("access_token" in p))'), true);
+    await evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent==="SOMA 로그아웃").click()');
+    await until(() => evaluate('Boolean(document.querySelector(\'[aria-label="SOMA 이메일"]\'))'), "Logout failed");
+    assert.equal(await evaluate('window.__TAURI_INTERNALS__.invoke("soma_profile")'), null);
+    assert.deepEqual(await inspectRecords(), records);
+    console.log("PASS " + edition + " SOMA login/logout, edition controls, isolated offline records");
+  } else if (step === "interactions") {
     // Reuse only the shared DOM flows in a fresh Windows profile. Native iOS
     // permissions, notifications, workspaces and file pickers need their own host.
     const script = await readFile(new URL("./ios-smoke/WebTests/flows.js", import.meta.url), "utf8");
-    for (const flow of ["records", "planning", "overview"]) {
+    for (const flow of edition === "public" ? ["records", "planning", "overview", "projects"] : ["records", "planning", "overview"]) {
       const result = await evaluate(`(async (flow) => {\n${script}\n})(${JSON.stringify(flow)})`, 45000);
       assert.equal(result, flow, result?.failure || "Unexpected WebView result for " + flow);
       console.log("Windows WebView2 interactions: " + flow + " passed.");
