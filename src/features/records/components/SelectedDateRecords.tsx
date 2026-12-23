@@ -1,3 +1,4 @@
+import { isPersonal } from "../../../app/edition";
 import {
   CalendarDays,
   CheckSquare,
@@ -127,10 +128,10 @@ export function SelectedDateRecords({
   const totalSelectedRecords =
     records.notes.length +
     records.tasks.length +
-    records.workoutRecords.length +
+    (isPersonal ? records.workoutRecords.length +
     records.mealRecords.length +
     (records.fitnessNutritionSummary?.mealCount ?? 0) +
-    records.weightRecords.length;
+    records.weightRecords.length : 0);
 
   return (
     <div className="rounded-md border border-slate-300 bg-white p-3 dark:border-neutral-800 dark:bg-black">
@@ -144,7 +145,7 @@ export function SelectedDateRecords({
               ? "지난 날짜의 새 기록은 누락 보강으로만 추가합니다."
               : selectedDateIsFuture
                 ? "미래 날짜에는 실제 수행 기록을 추가하지 않습니다."
-                : "메모, 할 일, Fitness 소유 요약을 모았습니다."}
+                : isPersonal ? "메모, 할 일, Fitness 소유 요약을 모았습니다." : "선택한 날짜의 메모와 할 일입니다."}
           </p>
         </div>
         <div className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 dark:border-neutral-800 dark:bg-black dark:text-neutral-200">
@@ -249,6 +250,7 @@ export function SelectedDateRecords({
           ))}
         </DailySection>
 
+        {isPersonal && <>
         <DailySection
           title="운동 요약"
           count={records.workoutRecords.length}
@@ -290,6 +292,7 @@ export function SelectedDateRecords({
             <ReadOnlyWeight key={record.id} record={record} />
           ))}
         </DailySection>
+        </>}
       </div>
     </div>
   );

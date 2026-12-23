@@ -1,3 +1,5 @@
+import { isPersonal } from "./edition";
+import { unavailableGitHubIntegration } from "../features/dev-control/github/githubTypes";
 import { getPlatformCapabilities } from "@personal-os/platform/capabilities";
 import { ProjectWorkspace } from "../features/dev-control/workspace/ProjectWorkspace";
 import type { ProjectWorkspaceSelection } from "../features/dev-control/workspace/projectWorkspaceBridge";
@@ -30,10 +32,15 @@ import { useAppNavigation } from "./useAppNavigation";
 import { useDeadlineNotifications } from "../features/deadline-notifications/useDeadlineNotifications";
 import { ActionDetailDialog } from "../features/actions/ActionDetailDialog";
 
+const useEditionGitHub = isPersonal ? useGitHubIntegration : () => unavailableGitHubIntegration;
+const useEditionWorkspace = isPersonal ? useProjectWorkspaceHost : () => ({
+  openWorkspace: async (_selection: ProjectWorkspaceSelection) => {},
+});
+
 export function App() {
   const CaptureIcon = getPlatformCapabilities().isIOS ? SquarePen : Command;
   const memo = useLocalSyncMemo();
-  const github = useGitHubIntegration();
+  const github = useEditionGitHub();
   const { setThemeMode, themeMode } = useThemeMode();
   const [inlineWorkspace, setInlineWorkspace] = useState<ProjectWorkspaceSelection | null>(null);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
@@ -81,14 +88,14 @@ export function App() {
       memo.knowledgeDocuments,
     ],
   );
-  const { openWorkspace } = useProjectWorkspaceHost({
+  const { openWorkspace } = useEditionWorkspace({
     state: projectWorkspaceState,
     github,
     actions: memo,
   });
   const openProjectWorkspace = (selection: ProjectWorkspaceSelection) => {
     setWorkspaceError(null);
-    if (!getPlatformCapabilities().isTauriDesktop) { setInlineWorkspace(selection); return; }
+    if (!isPersonal || !getPlatformCapabilities().isTauriDesktop) { setInlineWorkspace(selection); return; }
     void openWorkspace(selection).catch(error => setWorkspaceError(error?.message ?? "프로젝트 작업 공간을 열지 못했습니다."));
   };
   const openToday = useCallback(() => {
@@ -286,7 +293,7 @@ export function App() {
                     onUpdateDetails={memo.updateTaskDetails}
                     onSkipOccurrence={memo.skipTaskOccurrence}
                   />
-                ) : (
+                ) : isPersonal ? (
                   <FitnessPanel
                     fitnessSummaryProjections={memo.fitnessSummaryProjections}
                     fitnessSharedWorkoutRecords={memo.fitnessSharedWorkoutRecords}
@@ -295,7 +302,7 @@ export function App() {
                     syncStatus={memo.syncStatus}
                     selectedDate={selectedDate}
                   />
-                )}
+                ) : null}
               </RecordHub>
             ) : activeView === "projects" ? (
               inlineWorkspace ? <div className="flex h-full min-h-0 flex-col">

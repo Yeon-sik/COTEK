@@ -1,3 +1,4 @@
+import { isPersonal } from "../edition";
 import { onAppResume } from "@personal-os/platform/lifecycle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -121,7 +122,7 @@ export function useMemoSyncRuntime(
   const isRuntimeConfigReady =
     runtimeConfig !== null || Boolean(injectedSyncClient) || Boolean(injectedUserId);
   const syncClient = useMemo(
-    () => injectedSyncClient ?? createAppSyncClient(activeRuntimeConfig),
+    () => injectedSyncClient ?? createAppSyncClient(isPersonal ? activeRuntimeConfig : undefined),
     [activeRuntimeConfig, injectedSyncClient],
   );
   const userId = useMemo(
@@ -187,7 +188,7 @@ export function useMemoSyncRuntime(
     let isMounted = true;
 
     async function hydrateRuntimeConfig() {
-      const config = await loadRuntimeConfig();
+      const config = isPersonal ? await loadRuntimeConfig() : emptyRuntimeConfig;
 
       if (isMounted) {
         setRuntimeConfig(config);
@@ -701,6 +702,7 @@ export function useMemoSyncRuntime(
   const saveSupabaseConfig = useCallback(
     async (config: SupabaseConfigInput) => {
       try {
+        if (!isPersonal) throw new Error("Public에서는 개인 서버를 설정할 수 없습니다.");
         if (isManagedSupabaseConfig(activeRuntimeConfig)) {
           throw new Error(
             "앱에서 관리되는 Supabase 연결은 설정 화면에서 변경할 수 없습니다.",

@@ -1,3 +1,4 @@
+import { isPersonal } from "./app/edition";
 import React from "react";
 import ReactDOM, { type Root } from "react-dom/client";
 import { getPlatformCapabilities, isTauriRuntime } from "@personal-os/platform/capabilities";
@@ -109,7 +110,7 @@ function renderDomFallback(caughtError: unknown): void {
 }
 
 export async function resolveRoot() {
-  if (isTauriRuntime()) {
+  if (isPersonal && isTauriRuntime()) {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     if (getCurrentWindow().label === "db-editor") {
       const { DbEditorApp } = await import("./features/db-editor/DbEditorApp");
@@ -132,6 +133,7 @@ export async function bootstrap(): Promise<void> {
     return;
   }
 
+  document.documentElement.dataset.cotekEdition = isPersonal ? "personal" : "public";
   if (getPlatformCapabilities().isIOS) document.documentElement.dataset.platform = "ios";
 
   const root = document.getElementById("root");

@@ -19,12 +19,15 @@ if (process.argv.includes("--android") || process.env.TAURI_ENV_PLATFORM === "an
   const originalManifest = readFileSync(manifestPath, "utf8");
   const application = /<application\b[^>]*>/;
   if (!application.test(originalManifest)) throw new Error("Android manifest is missing its application element.");
-  let manifest = originalManifest.replace(application, tag => {
-    const label = /\bandroid:label="[^"]*"/;
-    return label.test(tag)
-      ? tag.replace(label, 'android:label="COTEK"')
-      : tag.replace("<application", '<application android:label="COTEK"');
-  });
+  const { identifier } = JSON.parse(readFileSync(join(root, "src-tauri/tauri.conf.json"), "utf8"));
+  const label = identifier === "com.yeonsik.cotek" ? "COTEK Public" : "COTEK 개인용";
+  function updateLabel(tag) {
+    const value = 'android:label="' + label + '"';
+    const pattern = /\bandroid:label="[^"]*"/;
+    return pattern.test(tag) ? tag.replace(pattern, value) : tag.replace(/<\w+/, "$& " + value);
+  }
+  const manifestActivity = /<activity\b[^>]*android:name="\.MainActivity"[^>]*>/;
+  let manifest = originalManifest.replace(application, updateLabel).replace(manifestActivity, updateLabel);
   if (!manifest.includes("android.permission.SCHEDULE_EXACT_ALARM")) {
     manifest = manifest.replace(/(<manifest\b[^>]*>)/, '$1\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />');
     if (!manifest.includes("android.permission.SCHEDULE_EXACT_ALARM")) throw new Error("Android manifest could not be prepared.");

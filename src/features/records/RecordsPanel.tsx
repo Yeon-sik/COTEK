@@ -1,3 +1,4 @@
+import { isPersonal } from "../../app/edition";
 import { confirmUserAction } from "@personal-os/platform/confirm";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type {
@@ -108,7 +109,7 @@ export function RecordsPanel({
     lastFetchedAt: financeLastFetchedAt,
     refresh: refreshFinance,
   } = useFinanceCalendar({
-    enabled: financeEnabled,
+    enabled: isPersonal && financeEnabled,
     online: syncStatus.isOnline,
     scopeKey: JSON.stringify(snapshot.syncState?.scope ?? null),
     visibleMonth,
@@ -184,7 +185,7 @@ export function RecordsPanel({
           }}>기록 보기</button>
       </div>
 
-      <FinanceDailyCard
+      {isPersonal && <FinanceDailyCard
         financeEnabled={financeEnabled}
         financeError={financeError}
         isFinanceLoading={isFinanceLoading}
@@ -193,7 +194,7 @@ export function RecordsPanel({
         onRefresh={refreshFinance}
         selectedDate={selectedDate}
         selectedFinance={selectedFinance}
-      />
+      />}
 
       <div id={selectedRecordsId} ref={selectedRecordsRef} tabIndex={-1} role="region"
         aria-label="선택 날짜 기록" className="rounded-md focus-visible:outline focus-visible:outline-2">

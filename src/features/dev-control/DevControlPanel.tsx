@@ -1,3 +1,4 @@
+import { isPersonal } from "../../app/edition";
 import { useEffect, useState } from "react";
 
 import type {
@@ -109,7 +110,7 @@ export function DevControlPanel({
     "projects",
   );
   useEffect(() => {
-    if (!github.status.connected) return;
+    if (!isPersonal || !github.status.connected) return;
 
     for (const project of projects) {
       if (project.githubOwner && project.githubRepo && project.branch) {
@@ -243,9 +244,11 @@ export function DevControlPanel({
                     <span className={blocked ? "font-semibold text-rose-600" : ""}>
                       {blocked ? "차단됨" : "차단 없음"}
                     </span>
+                    {isPersonal && <>
                     <span className="truncate">브랜치 {project.branch || "-"}</span>
                     <span>열린 변경 요청 {model?.openPullRequests.length ?? "-"}</span>
                     <span>최신 커밋 {shortSha(model?.remoteHead?.sha)}</span>
+                    </>}
                     <span className="col-span-2 truncate sm:col-span-3">
                       최근 변경 {formatTimestamp(lastUpdated)}
                     </span>

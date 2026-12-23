@@ -1,3 +1,4 @@
+import { isPersonal } from "../../app/edition";
 import { useCallback } from "react";
 
 import type { SnapshotUpdater } from "../../app/sync/useSnapshotStore";
@@ -757,6 +758,45 @@ export function useDevControlActions({
     [commitSnapshot, device],
   );
 
+  const knowledge = useEditionKnowledge({ commitSnapshot, snapshot, device });
+
+  return {
+    addProject,
+    updateProject: updateProjectById,
+    deleteProject,
+    addProjectMilestone,
+    updateProjectMilestone: updateProjectMilestoneById,
+    deleteProjectMilestone,
+    addProjectAction,
+    updateProjectAction: updateProjectActionById,
+    deleteProjectAction,
+    addProjectIdea,
+    updateProjectIdea: updateProjectIdeaById,
+    deleteProjectIdea,
+    addProjectHistory,
+    updateProjectHistory: updateProjectHistoryById,
+    deleteProjectHistory,
+    addWorkstream,
+    updateWorkstream: updateWorkstreamById,
+    deleteWorkstream,
+    addWorkstreamProject,
+    deleteWorkstreamProject,
+    addWorkstreamMilestone,
+    updateWorkstreamMilestone: updateWorkstreamMilestoneById,
+    deleteWorkstreamMilestone,
+    addWorkstreamAction,
+    updateWorkstreamAction: updateWorkstreamActionById,
+    deleteWorkstreamAction,
+    addWorkstreamActionProject,
+    deleteWorkstreamActionProject,
+    addWorkstreamActionDependency,
+    deleteWorkstreamActionDependency,
+    ...knowledge,
+  };
+}
+
+type KnowledgeOptions = Pick<UseDevControlActionsOptions, "commitSnapshot" | "snapshot" | "device">;
+function useKnowledgeActions({ commitSnapshot, snapshot, device }: KnowledgeOptions) {
   const addKnowledgeDocument = useCallback(
     async (input: Parameters<DevControlActions["addKnowledgeDocument"]>[0]) => {
       if (!device) return null;
@@ -1035,36 +1075,6 @@ export function useDevControlActions({
   );
 
   return {
-    addProject,
-    updateProject: updateProjectById,
-    deleteProject,
-    addProjectMilestone,
-    updateProjectMilestone: updateProjectMilestoneById,
-    deleteProjectMilestone,
-    addProjectAction,
-    updateProjectAction: updateProjectActionById,
-    deleteProjectAction,
-    addProjectIdea,
-    updateProjectIdea: updateProjectIdeaById,
-    deleteProjectIdea,
-    addProjectHistory,
-    updateProjectHistory: updateProjectHistoryById,
-    deleteProjectHistory,
-    addWorkstream,
-    updateWorkstream: updateWorkstreamById,
-    deleteWorkstream,
-    addWorkstreamProject,
-    deleteWorkstreamProject,
-    addWorkstreamMilestone,
-    updateWorkstreamMilestone: updateWorkstreamMilestoneById,
-    deleteWorkstreamMilestone,
-    addWorkstreamAction,
-    updateWorkstreamAction: updateWorkstreamActionById,
-    deleteWorkstreamAction,
-    addWorkstreamActionProject,
-    deleteWorkstreamActionProject,
-    addWorkstreamActionDependency,
-    deleteWorkstreamActionDependency,
     addKnowledgeDocument,
     createKnowledgeDocumentForProjects,
     updateKnowledgeDocument: updateKnowledgeDocumentById,
@@ -1072,3 +1082,11 @@ export function useDevControlActions({
     openKnowledgeDocument,
   };
 }
+
+const useEditionKnowledge = isPersonal ? useKnowledgeActions : () => ({
+  addKnowledgeDocument: async () => null,
+  createKnowledgeDocumentForProjects: async () => null,
+  updateKnowledgeDocument: async () => {},
+  deleteKnowledgeDocument: () => {},
+  openKnowledgeDocument: async () => {},
+});

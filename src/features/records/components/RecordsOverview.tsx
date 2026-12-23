@@ -1,3 +1,4 @@
+import { isPersonal } from "../../../app/edition";
 import {
   Activity,
   ChevronDown,
@@ -208,7 +209,7 @@ export function RecordsOverview({
       <div className="grid gap-2 border-t border-slate-200 p-3 dark:border-neutral-800">
         <p className="text-xs text-slate-500 dark:text-neutral-400">
           {productivityDetail} · 할 일 완료율은 {BACKFILL_LABEL}을 제외합니다.
-          식사·체중 흐름에는 누락 보강을 포함합니다.
+          {isPersonal && "식사·체중 흐름에는 누락 보강을 포함합니다."}
         </p>
         <ChartCard
           title="할 일 완료 흐름"
@@ -230,6 +231,7 @@ export function RecordsOverview({
             toneClassName="bg-sky-500"
           />
         </ChartCard>
+        {isPersonal && <>
         <ChartCard
           title="칼로리 / 단백질"
           icon={Salad}
@@ -262,6 +264,7 @@ export function RecordsOverview({
             values={weightSeries.map((point) => point.weightKg)}
           />
         </ChartCard>
+        </>}
       </div>
     </details>
   );

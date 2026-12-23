@@ -1,14 +1,24 @@
-use std::{collections::HashMap, env, fs, path::PathBuf, sync::Mutex};
+#[cfg(not(cotek_public))]
+use std::collections::HashMap;
+#[cfg(any(target_os = "windows", not(cotek_public)))]
+use std::env;
+use std::{fs, path::PathBuf, sync::Mutex};
 
+#[cfg(not(cotek_public))]
 mod credentials;
+#[cfg(not(cotek_public))]
 mod db_editor;
 mod deadline_alarm;
+#[cfg(not(cotek_public))]
 mod github;
+#[cfg(not(cotek_public))]
 mod knowledge_vault;
+#[cfg(not(cotek_public))]
 mod project_workspace;
-#[cfg(test)]
+#[cfg(all(test, not(cotek_public)))]
 mod provider_fixture;
 mod snapshot_store;
+mod soma;
 
 fn profile_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     // A host that selects an isolated WebView2 profile gets isolated native data too.
@@ -17,7 +27,11 @@ fn profile_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
     {
-        return Ok(path.join("personal-os"));
+        return Ok(path.join(if cfg!(cotek_public) {
+            "cotek-public"
+        } else {
+            "personal-os"
+        }));
     }
     app.path().app_config_dir().map_err(|e| e.to_string())
 }
@@ -32,6 +46,7 @@ use tauri::{AppHandle, Emitter, Manager};
 const DEFAULT_QUICK_CAPTURE_SHORTCUT: &str = "Alt+Space";
 const QUICK_CAPTURE_OPEN_EVENT: &str = "quick-capture:open";
 
+#[cfg(not(cotek_public))]
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RuntimeConfig {
@@ -72,6 +87,7 @@ impl QuickCaptureShortcutStatus {
 
 type QuickCaptureShortcutState = Mutex<QuickCaptureShortcutStatus>;
 
+#[cfg(not(cotek_public))]
 fn normalize_env_value(value: &str) -> String {
     let trimmed = value.trim();
 
@@ -87,6 +103,7 @@ fn normalize_env_value(value: &str) -> String {
     trimmed.to_string()
 }
 
+#[cfg(not(cotek_public))]
 fn parse_env(contents: &str) -> HashMap<String, String> {
     let mut values = HashMap::new();
 
@@ -111,6 +128,7 @@ fn parse_env(contents: &str) -> HashMap<String, String> {
     values
 }
 
+#[cfg(not(cotek_public))]
 fn first_env_value(values: &HashMap<String, String>, keys: &[&str]) -> String {
     keys.iter()
         .find_map(|key| values.get(*key))
@@ -119,6 +137,7 @@ fn first_env_value(values: &HashMap<String, String>, keys: &[&str]) -> String {
         .unwrap_or_default()
 }
 
+#[cfg(not(cotek_public))]
 fn runtime_env_candidates(app: &AppHandle) -> Vec<PathBuf> {
     let mut candidates = Vec::new();
 
@@ -149,6 +168,7 @@ fn runtime_env_candidates(app: &AppHandle) -> Vec<PathBuf> {
     candidates
 }
 
+#[cfg(not(cotek_public))]
 fn config_from_values(
     values: HashMap<String, String>,
     source_path: Option<String>,
@@ -164,6 +184,7 @@ fn config_from_values(
     }
 }
 
+#[cfg(not(cotek_public))]
 #[tauri::command]
 fn load_runtime_config(app: AppHandle) -> RuntimeConfig {
     for candidate in runtime_env_candidates(&app) {
@@ -339,7 +360,11 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
     )?;
 
     let mut tray_builder = TrayIconBuilder::with_id("main-tray")
-        .tooltip("COTEK")
+        .tooltip(if cfg!(cotek_public) {
+            "COTEK Public"
+        } else {
+            "COTEK 개인용"
+        })
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -423,8 +448,30 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(deadline_alarm::init())
         .manage(Mutex::new(QuickCaptureShortcutStatus::unsupported()))
+        .manage(soma::Account::default());
+
+    #[cfg(cotek_public)]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        soma::soma_login,
+        soma::soma_profile,
+        soma::soma_sign_out,
+        snapshot_store::load_local_snapshot,
+        snapshot_store::save_local_snapshot,
+        deadline_alarm::deadline_exact_alarm_status,
+        deadline_alarm::deadline_open_exact_alarm_settings,
+        load_persisted_device,
+        save_persisted_device,
+        quick_capture_shortcut_status,
+        set_launcher_icon_mode,
+        show_quick_capture,
+    ]);
+    #[cfg(not(cotek_public))]
+    let builder = builder
         .manage(github::GitHubState::default())
         .invoke_handler(tauri::generate_handler![
+            soma::soma_login,
+            soma::soma_profile,
+            soma::soma_sign_out,
             load_runtime_config,
             snapshot_store::load_local_snapshot,
             snapshot_store::save_local_snapshot,
@@ -466,24 +513,24 @@ pub fn run() {
             knowledge_vault::knowledge_vault_update_document,
             knowledge_vault::knowledge_vault_move_file,
             knowledge_vault::knowledge_vault_open_file,
-        ])
-        .setup(|app| {
-            #[cfg(desktop)]
-            {
-                use tauri_plugin_autostart::MacosLauncher;
+        ]);
+    let builder = builder.setup(|app| {
+        #[cfg(desktop)]
+        {
+            use tauri_plugin_autostart::MacosLauncher;
 
-                app.handle().plugin(tauri_plugin_autostart::init(
-                    MacosLauncher::LaunchAgent,
-                    None::<Vec<&str>>,
-                ))?;
-                setup_global_shortcut(app)?;
-                if let Err(error) = setup_tray(app) {
-                    eprintln!("System tray is unavailable: {error}");
-                }
+            app.handle().plugin(tauri_plugin_autostart::init(
+                MacosLauncher::LaunchAgent,
+                None::<Vec<&str>>,
+            ))?;
+            setup_global_shortcut(app)?;
+            if let Err(error) = setup_tray(app) {
+                eprintln!("System tray is unavailable: {error}");
             }
+        }
 
-            Ok(())
-        });
+        Ok(())
+    });
 
     #[cfg(target_os = "ios")]
     let builder = builder.plugin(tauri_plugin_personal_mobile::init());

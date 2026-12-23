@@ -1,3 +1,4 @@
+import { isPersonal } from "../../app/edition";
 import { ArrowUpRight, ClipboardList, FolderKanban, NotebookPen, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { LocalDataSnapshot } from "../../types";
@@ -63,7 +64,7 @@ export function HomePanel({ snapshot, syncStatus, onOpenRecords, onOpenProjects,
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <BriefMetric label="오늘 남은 일" value={`${remainingTasks.length}개`} />
             <BriefMetric label="오늘 완료" value={`${completedTasks.length}개`} />
-            <BriefMetric label="오늘 운동" value={fitness.todayHasWorkout ? "완료 기록 있음" : "기록 없음"} />
+            {isPersonal && <BriefMetric label="오늘 운동" value={fitness.todayHasWorkout ? "완료 기록 있음" : "기록 없음"} />}
             <BriefMetric label="진행 프로젝트" value={`${activeProjects.length}개`} />
           </div>
         </section>
@@ -85,7 +86,7 @@ export function HomePanel({ snapshot, syncStatus, onOpenRecords, onOpenProjects,
           <AgendaPanel tasks={snapshot.tasks} now={now}
             onOpenCalendar={() => onOpenRecords("all", today)}
             onOpenTask={(task, date) => onOpenAction ? onOpenAction(task.id) : onOpenRecords("all", date ?? today)} />
-          {connectedApps && <ConnectedAppsPanel key={connectedApps.scopeKey} {...connectedApps} snapshot={snapshot} syncStatus={syncStatus} today={today} onOpenRecords={onOpenRecords} />}
+          {isPersonal && connectedApps && <ConnectedAppsPanel key={connectedApps.scopeKey} {...connectedApps} snapshot={snapshot} syncStatus={syncStatus} today={today} onOpenRecords={onOpenRecords} />}
         </div>
 
           <section aria-labelledby="home-state-heading" className="rounded-md border border-slate-300 bg-white p-4 dark:border-neutral-800 dark:bg-black">
@@ -97,13 +98,13 @@ export function HomePanel({ snapshot, syncStatus, onOpenRecords, onOpenProjects,
               </div>
               <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-neutral-500" aria-hidden="true" />
             </button>
-            <button type="button" onClick={() => onOpenRecords("fitness", today)} className="mt-3 flex w-full items-center justify-between gap-3 border-t border-slate-200 pt-3 text-left text-xs dark:border-neutral-800">
+            {isPersonal && <button type="button" onClick={() => onOpenRecords("fitness", today)} className="mt-3 flex w-full items-center justify-between gap-3 border-t border-slate-200 pt-3 text-left text-xs dark:border-neutral-800">
               <div className="min-w-0">
                 <p className="text-slate-700 dark:text-neutral-200">건강 · 최근 7일 운동 {fitness.weeklyWorkoutCount}회{fitness.latestWeightKg === null ? "" : ` · 최근 체중 ${fitness.latestWeightKg.toLocaleString("ko-KR")} kg`}</p>
                 <p className="mt-1 text-slate-500 dark:text-neutral-500">공유된 운동 요약을 확인합니다. 운동 상세 수정은 건강 앱에서 진행합니다.</p>
               </div>
               <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-neutral-500" aria-hidden="true" />
-            </button>
+            </button>}
           </section>
         <details onToggle={event => setShowActivity(event.currentTarget.open)}>
           <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">활동 기록 · 최근 26주</summary>

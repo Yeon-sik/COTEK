@@ -18,6 +18,18 @@ const frontendDist = fileURLToPath(new URL(build.frontendDist, configDirectory))
 
 export default defineConfig({
   plugins: [react()],
+  // Only the isolated public project has this bundle identifier.
+  envDir: base.identifier === "com.yeonsik.cotek" ? false : undefined,
+  resolve: {
+    alias: base.identifier === "com.yeonsik.cotek" ? [{
+      find: /^\.\/syncClientFactory$/,
+      replacement: fileURLToPath(new URL("./packages/data/src/sync/publicClientFactory.ts", import.meta.url)),
+    }] : [],
+  },
+  define: {
+    "import.meta.env.COTEK_PUBLIC": JSON.stringify(base.identifier === "com.yeonsik.cotek"),
+    "import.meta.env.COTEK_SOMA_LOCAL": JSON.stringify(process.env.COTEK_SOMA_LOCAL === "1"),
+  },
   cacheDir: `node_modules/.vite/${basename(frontendDist)}`,
   clearScreen: false,
   server: {

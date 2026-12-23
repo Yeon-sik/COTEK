@@ -1,15 +1,39 @@
 fn main() {
-    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
-        tauri_build::AppManifest::new().commands(&[
+    println!("cargo:rustc-check-cfg=cfg(cotek_public)");
+    println!("cargo:rerun-if-changed=tauri.conf.json");
+    let config: serde_json::Value = serde_json::from_str(include_str!("tauri.conf.json"))
+        .expect("invalid native configuration");
+    let public = match config["identifier"].as_str() {
+        Some("com.yeonsik.cotek") => true,
+        Some("com.yeonsik.note") => false,
+        _ => panic!("unknown COTEK edition"),
+    };
+    if public {
+        println!("cargo:rustc-cfg=cotek_public");
+    }
+    macro_rules! commands {
+        ($($private:literal,)*) => {
+            &[
+                "soma_login",
+                "soma_profile",
+                "soma_sign_out",
+                "load_local_snapshot",
+                "save_local_snapshot",
+                "deadline_exact_alarm_status",
+                "deadline_open_exact_alarm_settings",
+                "load_persisted_device",
+                "save_persisted_device",
+                "quick_capture_shortcut_status",
+                "show_quick_capture",
+                $($private,)*
+            ]
+        };
+    }
+    let commands: &'static [&'static str] = if public {
+        commands!()
+    } else {
+        commands!(
             "load_runtime_config",
-            "load_local_snapshot",
-            "save_local_snapshot",
-            "deadline_exact_alarm_status",
-            "deadline_open_exact_alarm_settings",
-            "load_persisted_device",
-            "save_persisted_device",
-            "quick_capture_shortcut_status",
-            "show_quick_capture",
             "db_editor_pat_status",
             "db_editor_save_pat",
             "db_editor_verify_pat",
@@ -41,7 +65,11 @@ fn main() {
             "knowledge_vault_update_document",
             "knowledge_vault_move_file",
             "knowledge_vault_open_file",
-        ]),
-    ))
+        )
+    };
+    tauri_build::try_build(
+        tauri_build::Attributes::new()
+            .app_manifest(tauri_build::AppManifest::new().commands(commands)),
+    )
     .expect("failed to build Tauri application manifest");
 }

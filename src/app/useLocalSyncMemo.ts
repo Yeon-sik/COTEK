@@ -1,3 +1,4 @@
+import { isPersonal } from "./edition";
 import { useMemo, useState } from "react";
 import { createNote } from "@personal-os/domain/notes";
 import { createTask, getNextOrderIndex } from "@personal-os/domain/tasks";
@@ -22,6 +23,12 @@ import { useMemoSyncRuntime } from "./sync/useMemoSyncRuntime";
 
 // Public facade used by App. Runtime orchestration and domain mutations live in
 // focused hooks, while this function keeps the existing return contract intact.
+const useEditionVault: typeof useKnowledgeVaultRuntime = isPersonal ? useKnowledgeVaultRuntime : () => ({
+  config: { supported: false, vaultPath: null },
+  isLoading: false, isReconciling: false, missingDocumentIds: [], error: null,
+  savePath: async () => {}, choosePath: async () => {}, reconcile: async () => {},
+});
+
 export function useLocalSyncMemo(
   storage: StorageAdapter = deviceStorage(),
   injectedSyncClient?: SyncClient,
@@ -141,7 +148,7 @@ export function useLocalSyncMemo(
       }).catch(error => setTaskError(error instanceof Error ? error.message : "완료 상태 변경에 실패했습니다."));
     } else if (changes.title !== undefined) taskActions.updateTaskText(task.id, changes.title);
   };
-  const knowledgeVault = useKnowledgeVaultRuntime({
+  const knowledgeVault = useEditionVault({
     snapshot: runtime.snapshot,
     isReady: runtime.isReady,
     commitSnapshot: runtime.commitSnapshot,

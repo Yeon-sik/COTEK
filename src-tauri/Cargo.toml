@@ -10,6 +10,7 @@ name = "yeonsik_note_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
+serde_json = "1"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
@@ -20,7 +21,7 @@ tauri-plugin-opener = "2.7.1"
 tauri-plugin-dialog = "2.8.2"
 tempfile = "3"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync"] }
 tauri-plugin-notification = "=2.3.3"
 
 [target.'cfg(unix)'.dependencies]

@@ -1,3 +1,4 @@
+import { isPersonal } from "../../app/edition";
 import { Activity, ArrowUpRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LocalDataSnapshot } from "../../types";
@@ -117,7 +118,7 @@ export function ActivityHeatmap({
             <p className="font-medium text-slate-700 dark:text-neutral-200">{formatKoreanDate(activeDay.date)} · {activeDay.count}건</p>
             <p className="mt-1 text-slate-500 dark:text-neutral-400">{describeActivityDay(activeDay)}</p>
             {recordActivityCount > 0 ? <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-neutral-500">기록 달력은 메모의 최근 수정일과 할 일 일정 기준이므로 이 활동 내역과 다르게 표시될 수 있습니다.</p> : null}
-            {projectActivityCount > 0 ? <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-neutral-500">프로젝트 이력과 지식 문서는 프로젝트 화면에서 확인하세요.</p> : null}
+            {projectActivityCount > 0 ? <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-neutral-500">{isPersonal ? "프로젝트 이력과 지식 문서는 프로젝트 화면에서 확인하세요." : "프로젝트 이력은 프로젝트 화면에서 확인하세요."}</p> : null}
           </div>
           <div role="group" aria-label="활동 상세 이동" className="flex flex-wrap gap-3">
             {recordActivityCount > 0 ? (
@@ -134,13 +135,13 @@ export function ActivityHeatmap({
         </div>
       ) : null}
 
-      <p className="mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-neutral-500">메모·할 일·지식 문서 등록, 식사·체중 기록, 완료 운동 요약, 프로젝트 이력을 각 1건씩 집계합니다. 수정 횟수는 합산하지 않습니다.</p>
+      <p className="mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-neutral-500">{isPersonal ? "메모·할 일·지식 문서 등록, 식사·체중 기록, 완료 운동 요약, 프로젝트 이력을 각 1건씩 집계합니다. 수정 횟수는 합산하지 않습니다." : "메모·할 일 등록과 프로젝트 이력을 각각 한 건으로 집계합니다."}</p>
 
       <details className="mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-neutral-500">
         <summary className="cursor-pointer">활동 집계 기준</summary>
-        <p className="mt-2">메모·할 일·지식 문서는 등록일에 각 1건, 식사·체중은 기록 날짜에 각 1건, 운동은 공유된 완료 운동 요약의 날짜에 세션당 1건, 프로젝트 이력은 발생일에 각 1건을 셉니다. 등록일과 발생일은 이 기기의 시간대를 사용합니다.</p>
-        <p className="mt-1">수정 횟수나 완료 전환 횟수는 합산하지 않습니다. 삭제된 항목·건강 앱 전용 식사와 체중·이전 운동 상세 데이터는 제외합니다. 현재 남아 있는 기록을 집계하므로 삭제하면 활동 수가 달라질 수 있습니다.</p>
-        <p className="mt-1">메모를 수정하거나 할 일 날짜를 옮겨도 등록 활동은 처음 등록한 날짜에 남습니다. 기록 달력에서는 메모의 최근 수정일과 할 일 일정을 확인하며, 프로젝트 이력과 지식 문서는 프로젝트에서 확인합니다.</p>
+        <p className="mt-2">{isPersonal ? "메모·할 일·지식 문서는 등록일에 각 1건, 식사·체중은 기록 날짜에 각 1건, 운동은 공유된 완료 운동 요약의 날짜에 세션당 1건, 프로젝트 이력은 발생일에 각 1건을 셉니다. 등록일과 발생일은 이 기기의 시간대를 사용합니다." : "메모와 할 일은 등록일에, 프로젝트 이력은 발생일에 표시합니다."}</p>
+        <p className="mt-1">{isPersonal ? "수정 횟수나 완료 전환 횟수는 합산하지 않습니다. 삭제된 항목·건강 앱 전용 식사와 체중·이전 운동 상세 데이터는 제외합니다. 현재 남아 있는 기록을 집계하므로 삭제하면 활동 수가 달라질 수 있습니다." : "수정, 완료 전환, 삭제된 항목은 제외합니다."}</p>
+        <p className="mt-1">{isPersonal ? "메모를 수정하거나 할 일 날짜를 옮겨도 등록 활동은 처음 등록한 날짜에 남습니다. 기록 달력에서는 메모의 최근 수정일과 할 일 일정을 확인하며, 프로젝트 이력과 지식 문서는 프로젝트에서 확인합니다." : "할 일의 일정을 옮겨도 등록 활동은 처음 등록한 날짜에 남습니다."}</p>
       </details>
     </section>
   );

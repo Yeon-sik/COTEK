@@ -1,3 +1,5 @@
+import { isPersonal } from "../app/edition";
+import { SomaAccountSection } from "./settings/SomaAccountSection";
 import { Settings } from "lucide-react";
 import type { ThemeMode } from "../app/useThemeMode";
 import type {
@@ -91,8 +93,9 @@ export function SettingsPanel({
           onChangeThemeMode={onChangeThemeMode}
         />
         <DeadlineNotificationSettingsSection notifications={deadlineNotifications} />
-        {iosNavigation && <KnowledgeVaultSettingsSection vault={knowledgeVault} />}
-        <SupabaseSettingsSection
+        <SomaAccountSection />
+        {isPersonal && iosNavigation && <KnowledgeVaultSettingsSection vault={knowledgeVault} />}
+        {isPersonal && <SupabaseSettingsSection
           authEmail={authEmail}
           isAuthenticated={isAuthenticated}
           isManualSyncing={isManualSyncing}
@@ -104,7 +107,7 @@ export function SettingsPanel({
           onSaveSupabaseConfig={onSaveSupabaseConfig}
           onSignIn={onSignIn}
           onSignOut={onSignOut}
-        />
+        />}
         {iosNavigation && (
           <section className="rounded-md border border-slate-200 bg-white p-3 dark:border-neutral-800 dark:bg-black">
             <h2 className="text-sm font-semibold">iPhone에서 앱 열기</h2>
@@ -129,6 +132,7 @@ export function SettingsPanel({
           }
           onToggleAutostart={onToggleAutostart}
         />}
+        {isPersonal && <>
         <ActiveDevicesSettingsSection
           activeDevices={activeDevices}
           currentDeviceId={currentDeviceId}
@@ -143,6 +147,7 @@ export function SettingsPanel({
             <DbEditorLauncher />
           </div>
         </details>
+        </>}
       </div>
     </section>
   );
