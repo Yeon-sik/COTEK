@@ -81,7 +81,7 @@ export function HeaderBar({
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="os-screen-title truncate text-sm font-semibold tracking-normal text-slate-950 dark:text-neutral-50">
-            {ios && activeView !== "home" ? APP_TAB_LABELS[activeView] : "Personal OS"}
+            {ios && activeView !== "home" ? APP_TAB_LABELS[activeView] : "COTEK"}
           </h1>
           {!ios && <p className="truncate text-[11px] text-slate-500 dark:text-neutral-400">
             {viewDescriptions[activeView]}
