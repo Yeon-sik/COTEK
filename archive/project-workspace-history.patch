@@ -1,0 +1,1026 @@
+diff --git a/src-tauri/build.rs b/src-tauri/build.rs
+index 6fd9092..7abcb6d 100644
+--- a/src-tauri/build.rs
++++ b/src-tauri/build.rs
+@@ -17,6 +17,7 @@ fn main() {
+             "db_editor_list_rows",
+             "update_db_row",
+             "open_db_editor_window",
++            "open_project_workspace_window",
+             "github_config_status",
+             "github_save_config",
+             "github_delete_config",
+@@ -28,6 +29,7 @@ fn main() {
+             "github_list_repositories",
+             "github_list_branches",
+             "github_read_repository",
++            "github_list_commit_history",
+         ]),
+     ))
+     .expect("failed to build Tauri application manifest");
+diff --git a/src-tauri/capabilities/default.json b/src-tauri/capabilities/default.json
+index 262dfb8..cca4945 100644
+--- a/src-tauri/capabilities/default.json
++++ b/src-tauri/capabilities/default.json
+@@ -23,6 +23,7 @@
+     "allow-github-disconnect",
+     "allow-github-list-repositories",
+     "allow-github-list-branches",
+-    "allow-github-read-repository"
++    "allow-github-read-repository",
++    "allow-github-list-commit-history"
+   ]
+ }
+diff --git a/src-tauri/src/github.rs b/src-tauri/src/github.rs
+index 3601ec3..3c0d99c 100644
+--- a/src-tauri/src/github.rs
++++ b/src-tauri/src/github.rs
+@@ -18,6 +18,7 @@ const DEFAULT_DEVICE_POLL_INTERVAL_SECONDS: u64 = 5;
+ const CREDENTIAL_SERVICE: &str = "com.yeonsik.note.github";
+ const CREDENTIAL_USERNAME: &str = "github-device-flow";
+ const GITHUB_CONFIG_FILE_NAME: &str = "github-config.json";
++const COMMIT_HISTORY_PAGE_SIZE: u32 = 100;
+ 
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+ #[serde(rename_all = "camelCase")]
+@@ -757,6 +758,49 @@ where
+         Ok(branches)
+     }
+ 
++    async fn list_commit_history(
++        &self,
++        token: &SecretString,
++        owner: &str,
++        repository: &str,
++        branch: &str,
++        page: u32,
++    ) -> Result<GitHubCommitHistoryPage, GitHubError> {
++        let owner = validate_repository_segment(owner, "owner")?;
++        let repository = validate_repository_segment(repository, "repository")?;
++        let branch = branch.trim();
++        if branch.is_empty() || branch.len() > 250 {
++            return Err(GitHubError::new(
++                GitHubErrorCode::InvalidInput,
++                "추적할 GitHub branch를 입력하세요.",
++            ));
++        }
++        if page == 0 {
++            return Err(GitHubError::new(
++                GitHubErrorCode::InvalidInput,
++                "Commit History page는 1 이상이어야 합니다.",
++            ));
++        }
++
++        let commits: Vec<CommitWire> = self
++            .get_json(
++                token,
++                format!("/repos/{owner}/{repository}/commits"),
++                vec![
++                    ("sha".to_string(), branch.to_string()),
++                    ("per_page".to_string(), COMMIT_HISTORY_PAGE_SIZE.to_string()),
++                    ("page".to_string(), page.to_string()),
++                ],
++            )
++            .await?;
++        let has_more = commits.len() == COMMIT_HISTORY_PAGE_SIZE as usize;
++
++        Ok(GitHubCommitHistoryPage {
++            commits: commits.iter().map(CommitWire::into_commit).collect(),
++            page,
++            has_more,
++        })
++    }
+     async fn read_repository(
+         &self,
+         token: &SecretString,
+@@ -777,13 +821,13 @@ where
+         let repository_wire: RepositoryWire = self
+             .get_json(token, format!("/repos/{owner}/{repository}"), Vec::new())
+             .await?;
+-        let commits: Vec<CommitWire> = self
++        let head_commits: Vec<CommitWire> = self
+             .get_json(
+                 token,
+                 format!("/repos/{owner}/{repository}/commits"),
+                 vec![
+                     ("sha".to_string(), branch.to_string()),
+-                    ("per_page".to_string(), "10".to_string()),
++                    ("per_page".to_string(), "1".to_string()),
+                 ],
+             )
+             .await?;
+@@ -800,7 +844,7 @@ where
+             )
+             .await?;
+ 
+-        let recent_commits = commits
++        let recent_commits = head_commits
+             .iter()
+             .map(CommitWire::into_commit)
+             .collect::<Vec<_>>();
+@@ -958,6 +1002,13 @@ pub struct GitHubRemoteCommit {
+     pub html_url: String,
+     pub author: Option<String>,
+ }
++#[derive(Debug, Clone, Serialize)]
++#[serde(rename_all = "camelCase")]
++pub struct GitHubCommitHistoryPage {
++    pub commits: Vec<GitHubRemoteCommit>,
++    pub page: u32,
++    pub has_more: bool,
++}
+ 
+ #[derive(Debug, Clone, Serialize)]
+ #[serde(rename_all = "camelCase")]
+@@ -1938,6 +1989,21 @@ pub async fn github_read_repository(
+         .await
+ }
+ 
++#[tauri::command(rename_all = "camelCase")]
++pub async fn github_list_commit_history(
++    app: tauri::AppHandle,
++    owner: String,
++    repository: String,
++    branch: String,
++    page: u32,
++) -> Result<GitHubCommitHistoryPage, GitHubError> {
++    let config = load_github_config(&app);
++    let api = native_api().await?;
++    let store = GitHubCredentialStore::native();
++    let token = access_token(&api, &store, &config).await?;
++    api.list_commit_history(&token, &owner, &repository, &branch, page)
++        .await
++}
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+@@ -2014,6 +2080,22 @@ mod tests {
+         }
+     }
+ 
++    fn commit_history_response(prefix: &str, count: usize) -> String {
++        let commits = (0..count)
++            .map(|index| {
++                serde_json::json!({
++                    "sha": format!("{prefix}-{index}"),
++                    "html_url": format!("https://github.com/a/repo/commit/{prefix}-{index}"),
++                    "commit": {
++                        "message": format!("{prefix} message {index}\nbody"),
++                        "author": { "name": "dev", "date": "2026-09-12T00:00:00Z" },
++                        "committer": null
++                    }
++                })
++            })
++            .collect::<Vec<_>>();
++        serde_json::to_string(&commits).expect("commit history response should serialize")
++    }
+     fn configured_github() -> GitHubConfig {
+         GitHubConfig {
+             client_id: "public-client-id".to_string(),
+@@ -2299,6 +2381,20 @@ mod tests {
+             Some("head")
+         );
+         assert_eq!(model.open_pull_requests.len(), 1);
++        assert_eq!(model.recent_commits.len(), 1);
++        let requests = request_log.lock().expect("request log");
++        let head_request = requests
++            .iter()
++            .find(|request| request.path == "/repos/a/repo/commits")
++            .expect("HEAD request should be recorded");
++        assert_eq!(
++            head_request.query,
++            vec![
++                ("sha".to_string(), "main".to_string()),
++                ("per_page".to_string(), "1".to_string()),
++            ]
++        );
++        drop(requests);
+         assert!(request_log
+             .lock()
+             .expect("request log")
+@@ -2308,6 +2404,65 @@ mod tests {
+         assert!(!debug.contains("access-secret"));
+     }
+ 
++    #[tokio::test]
++    async fn commit_history_reads_one_hundred_per_page_for_the_tracked_branch() {
++        let first_page = commit_history_response("first", 100);
++        let second_page = commit_history_response("second", 1);
++        let transport = FakeTransport::with_responses(vec![
++            response(&second_page),
++            response(&first_page),
++        ]);
++        let request_log = transport.requests.clone();
++        let api = GitHubApi::new(transport);
++
++        let first = api
++            .list_commit_history(
++                &SecretString::new("access-secret"),
++                "a",
++                "repo",
++                "release/2026",
++                1,
++            )
++            .await
++            .expect("first page should parse");
++        let second = api
++            .list_commit_history(
++                &SecretString::new("access-secret"),
++                "a",
++                "repo",
++                "release/2026",
++                2,
++            )
++            .await
++            .expect("second page should parse");
++
++        assert_eq!(first.commits.len(), 100);
++        assert!(first.has_more);
++        assert_eq!(first.commits[0].message, "first message 0\nbody");
++        assert_eq!(first.commits[0].author.as_deref(), Some("dev"));
++        assert_eq!(second.commits.len(), 1);
++        assert!(!second.has_more);
++        assert_eq!(second.page, 2);
++
++        let requests = request_log.lock().expect("request log");
++        assert_eq!(requests.len(), 2);
++        assert_eq!(
++            requests[0].query,
++            vec![
++                ("sha".to_string(), "release/2026".to_string()),
++                ("per_page".to_string(), "100".to_string()),
++                ("page".to_string(), "1".to_string()),
++            ]
++        );
++        assert_eq!(
++            requests[1].query,
++            vec![
++                ("sha".to_string(), "release/2026".to_string()),
++                ("per_page".to_string(), "100".to_string()),
++                ("page".to_string(), "2".to_string()),
++            ]
++        );
++    }
+     #[tokio::test]
+     async fn device_flow_uses_oauth_post_endpoints_without_logging_secret_parameters() {
+         let transport = FakeTransport::with_responses(vec![response(
+diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
+index 4232c61..0f92420 100644
+--- a/src-tauri/src/lib.rs
++++ b/src-tauri/src/lib.rs
+@@ -387,6 +387,7 @@ pub fn run() {
+             github::github_list_repositories,
+             github::github_list_branches,
+             github::github_read_repository,
++            github::github_list_commit_history,
+         ])
+         .setup(|app| {
+             #[cfg(desktop)]
+diff --git a/src/features/dev-control/DevControlPanel.tsx b/src/features/dev-control/DevControlPanel.tsx
+index 87ff980..525d6ac 100644
+--- a/src/features/dev-control/DevControlPanel.tsx
++++ b/src/features/dev-control/DevControlPanel.tsx
+@@ -9,6 +9,7 @@ import type {
+ } from "../../types";
+ import {
+   getOpenNextCount,
++  getProjectCurrentStateSummary,
+   getProjectChildren,
+   getProjectLastUpdated,
+   hasBlockedAction,
+@@ -113,6 +114,11 @@ export function DevControlPanel({
+               const readState = github.readStates[project.id];
+               const model = readState?.model;
+               const blocked = hasBlockedAction(actions);
++              const currentState = getProjectCurrentStateSummary(
++                project,
++                actions,
++                model?.remoteHead?.message,
++              );
+ 
+               return (
+                 <button
+@@ -132,7 +138,7 @@ export function DevControlPanel({
+                     </span>
+                   </div>
+                   <p className="line-clamp-2 text-xs text-slate-600 dark:text-neutral-300">
+-                    {project.currentSummary || "CURRENT 요약 없음"}
++                    {currentState}
+                   </p>
+                   <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] text-slate-500 dark:text-neutral-400 sm:grid-cols-4">
+                     <span>OPEN NEXT {getOpenNextCount(actions)}</span>
+diff --git a/src/features/dev-control/devControlService.ts b/src/features/dev-control/devControlService.ts
+index b428a5c..e5e2e8b 100644
+--- a/src/features/dev-control/devControlService.ts
++++ b/src/features/dev-control/devControlService.ts
+@@ -260,12 +260,19 @@ export function createProject(
+     | "repository"
+     | "branch"
+     | "status"
+-    | "currentSummary"
+-    | "targetSummary"
+     | "lastVerifiedCommit"
+     | "lastVerifiedAt"
+   > &
+-    Partial<Pick<Project, "githubRepositoryId" | "githubOwner" | "githubRepo">>,
++    Partial<
++      Pick<
++        Project,
++        | "currentSummary"
++        | "targetSummary"
++        | "githubRepositoryId"
++        | "githubOwner"
++        | "githubRepo"
++      >
++    >,
+   backfillInput?: BackfillInput,
+ ): Project {
+   const now = nowIso();
+@@ -283,8 +290,8 @@ export function createProject(
+     branch: cleanOptional(changes.branch),
+     ...githubFields,
+     status: changes.status,
+-    currentSummary: changes.currentSummary.trim(),
+-    targetSummary: changes.targetSummary.trim(),
++    currentSummary: changes.currentSummary?.trim() ?? "",
++    targetSummary: changes.targetSummary?.trim() ?? "",
+     lastVerifiedCommit: normalizeGitHubCommitForStorage(
+       changes.lastVerifiedCommit,
+     ),
+@@ -557,6 +564,36 @@ export function getProjectLastUpdated(
+   return timestamps[0] ?? project.updatedAt;
+ }
+ 
++const projectStatusSummaryLabels: Record<DevProjectStatus, string> = {
++  ACTIVE: "진행 중",
++  PLANNED: "예정",
++  COMPLETED: "완료",
++};
++
++/**
++ * Card CURRENT is derived at render time. Legacy currentSummary stays in the
++ * persisted contract for backwards compatibility, but is intentionally not a
++ * source of current operating state.
++ */
++export function getProjectCurrentStateSummary(
++  project: Pick<Project, "status">,
++  actions: readonly ProjectAction[],
++  remoteHeadMessage: string | null | undefined,
++): string {
++  const openNext = actions.find(
++    (action) =>
++      action.deletedAt === null &&
++      action.type === "NEXT" &&
++      action.status === "OPEN" &&
++      action.title.trim().length > 0,
++  );
++  if (openNext) return openNext.title.trim();
++
++  const remoteHead = remoteHeadMessage?.split("\n", 1)[0]?.trim();
++  if (remoteHead) return remoteHead;
++
++  return `프로젝트 상태: ${projectStatusSummaryLabels[project.status]}`;
++}
+ export function getOpenNextCount(actions: ProjectAction[]): number {
+   return actions.filter(
+     (action) => action.deletedAt === null && action.type === "NEXT" && action.status === "OPEN",
+diff --git a/src/features/dev-control/github/GitHubRepositoryObservation.tsx b/src/features/dev-control/github/GitHubRepositoryObservation.tsx
+index 42b6fef..8391c51 100644
+--- a/src/features/dev-control/github/GitHubRepositoryObservation.tsx
++++ b/src/features/dev-control/github/GitHubRepositoryObservation.tsx
+@@ -1,5 +1,12 @@
++import { useEffect } from "react";
++
+ import type { Project } from "../../../types";
+-import { getRemoteVerificationState, type GitHubProjectReadState } from "./githubTypes";
++import {
++  getRemoteVerificationState,
++  type GitHubCommitHistoryLoadMode,
++  type GitHubProjectCommitHistoryState,
++  type GitHubProjectReadState,
++} from "./githubTypes";
+ 
+ function formatTimestamp(value: string | null | undefined): string {
+   if (!value) return "-";
+@@ -7,6 +14,16 @@ function formatTimestamp(value: string | null | undefined): string {
+   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
+ }
+ 
++function firstCommitLine(message: string): string {
++  return message.split("\n", 1)[0]?.trim() || "(메시지 없음)";
++}
++
++function projectRepositoryKey(project: Project): string | null {
++  const owner = project.githubOwner?.trim();
++  const repository = project.githubRepo?.trim();
++  return owner && repository ? `${owner}/${repository}` : null;
++}
++
+ const verificationLabels = {
+   "verified-latest": "검증 최신",
+   "changed-since-verification": "검증 이후 변경 있음",
+@@ -17,28 +34,63 @@ const verificationLabels = {
+ export function GitHubRepositoryObservation({
+   project,
+   readState,
++  commitHistoryState,
++  canLoadCommitHistory,
+   onRefresh,
++  onLoadCommitHistory,
+ }: {
+   project: Project;
+   readState?: GitHubProjectReadState;
++  commitHistoryState?: GitHubProjectCommitHistoryState;
++  canLoadCommitHistory: boolean;
+   onRefresh: () => void;
++  onLoadCommitHistory: (mode: GitHubCommitHistoryLoadMode) => void;
+ }) {
+-  if (!project.githubOwner || !project.githubRepo) return null;
+-
+   const model = readState?.model ?? null;
++  const branch = project.branch?.trim() ?? "";
++  const repositoryKey = projectRepositoryKey(project);
++  const matchingCommitHistory =
++    commitHistoryState &&
++    commitHistoryState.repositoryKey === repositoryKey &&
++    commitHistoryState.branch === branch
++      ? commitHistoryState
++      : null;
+   const verificationState = getRemoteVerificationState(
+     model?.remoteHead?.sha,
+     project.lastVerifiedCommit,
+     readState?.error,
+   );
+ 
++  useEffect(() => {
++    if (
++      !canLoadCommitHistory ||
++      !branch ||
++      matchingCommitHistory?.loading ||
++      matchingCommitHistory?.loaded
++    ) {
++      return;
++    }
++    onLoadCommitHistory("reset");
++  }, [
++    branch,
++    canLoadCommitHistory,
++    matchingCommitHistory?.loaded,
++    matchingCommitHistory?.loading,
++    onLoadCommitHistory,
++    project.githubOwner,
++    project.githubRepo,
++    project.id,
++  ]);
++
++  if (!project.githubOwner || !project.githubRepo) return null;
++
+   return (
+     <section className="grid gap-2 rounded-lg border border-slate-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-950">
+       <div className="flex items-center justify-between gap-2">
+         <h3 className="text-xs font-bold tracking-wide text-slate-700 dark:text-neutral-200">GITHUB OBSERVATION</h3>
+         <button
+           type="button"
+-          disabled={readState?.loading}
++          disabled={readState?.loading || matchingCommitHistory?.loading}
+           onClick={onRefresh}
+           className="rounded border border-slate-300 px-2 py-1 text-[11px] font-semibold disabled:opacity-50 dark:border-neutral-700"
+         >
+@@ -79,21 +131,6 @@ export function GitHubRepositoryObservation({
+             )}
+           </div>
+ 
+-          <div className="grid gap-1">
+-            <p className="text-[11px] font-semibold text-slate-700 dark:text-neutral-200">최근 commits</p>
+-            {model.recentCommits.length === 0 ? (
+-              <p className="text-[11px] text-slate-500">최근 commit이 없습니다.</p>
+-            ) : (
+-              model.recentCommits.map((commit) => (
+-                <a key={commit.sha} href={commit.htmlUrl} target="_blank" rel="noreferrer" className="grid gap-0.5 rounded border border-slate-200 p-2 text-[11px] hover:border-teal-400 dark:border-neutral-800">
+-                  <span className="font-mono text-teal-700 dark:text-teal-300">{commit.sha.slice(0, 10)}</span>
+-                  <span className="line-clamp-1">{commit.message.split("\n")[0]}</span>
+-                  <span className="text-slate-500">{formatTimestamp(commit.committedAt)}{commit.author ? ` · ${commit.author}` : ""}</span>
+-                </a>
+-              ))
+-            )}
+-          </div>
+-
+           <div className="grid gap-1">
+             <p className="text-[11px] font-semibold text-slate-700 dark:text-neutral-200">open PR 요약</p>
+             {model.openPullRequests.length === 0 ? (
+@@ -107,15 +144,54 @@ export function GitHubRepositoryObservation({
+               ))
+             )}
+           </div>
+-
+-          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
+-            <span>마지막 조회: {formatTimestamp(model.queriedAt)}</span>
+-            <a href={model.repository.htmlUrl} target="_blank" rel="noreferrer" className="font-semibold text-teal-700 underline dark:text-teal-300">GitHub에서 열기</a>
+-          </div>
+         </>
+       ) : (
+-        <p className="text-[11px] text-slate-500">{readState?.loading ? "GitHub에서 읽는 중입니다." : "새로고침을 눌러 remote 상태를 조회하세요."}</p>
++        <p className="text-[11px] text-slate-500">{readState?.loading ? "GitHub에서 읽는 중입니다." : "새로고침을 눌러 Remote HEAD와 PR 상태를 조회하세요."}</p>
+       )}
++
++      <div className="grid gap-1">
++        <p className="text-[11px] font-semibold text-slate-700 dark:text-neutral-200">Commit History</p>
++        <p className="text-[10px] text-slate-500">{branch ? `${branch} branch · page당 최대 100개` : "추적 branch가 없습니다."}</p>
++        {!canLoadCommitHistory ? (
++          <p className="text-[11px] text-slate-500">GitHub 연결 후 Commit History를 조회할 수 있습니다.</p>
++        ) : null}
++        {matchingCommitHistory?.error ? (
++          <p role="alert" className="rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
++            {matchingCommitHistory.error}
++          </p>
++        ) : null}
++        {canLoadCommitHistory && matchingCommitHistory?.loading && matchingCommitHistory.commits.length === 0 ? (
++          <p className="text-[11px] text-slate-500">Commit History를 조회하는 중입니다.</p>
++        ) : null}
++        {canLoadCommitHistory && matchingCommitHistory?.loaded && !matchingCommitHistory.loading && matchingCommitHistory.commits.length === 0 ? (
++          <p className="text-[11px] text-slate-500">이 branch에는 commit이 없습니다.</p>
++        ) : null}
++        {matchingCommitHistory?.commits.map((commit) => (
++          <a key={commit.sha} href={commit.htmlUrl} target="_blank" rel="noreferrer" className="grid gap-0.5 rounded border border-slate-200 p-2 text-[11px] hover:border-teal-400 dark:border-neutral-800">
++            <span className="font-mono text-teal-700 dark:text-teal-300">{commit.sha.slice(0, 10)}</span>
++            <span className="line-clamp-1">{firstCommitLine(commit.message)}</span>
++            <span className="text-slate-500">{formatTimestamp(commit.committedAt)} · {commit.author || "알 수 없음"}</span>
++            <span className="text-[10px] font-semibold text-teal-700 dark:text-teal-300">GitHub에서 열기</span>
++          </a>
++        ))}
++        {canLoadCommitHistory && matchingCommitHistory?.hasMore ? (
++          <button
++            type="button"
++            disabled={matchingCommitHistory.loading}
++            onClick={() => onLoadCommitHistory("next")}
++            className="justify-self-start rounded border border-slate-300 px-2 py-1 text-[11px] font-semibold disabled:opacity-50 dark:border-neutral-700"
++          >
++            {matchingCommitHistory.loading ? "더 불러오는 중..." : "더 보기"}
++          </button>
++        ) : null}
++      </div>
++
++      {model ? (
++        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
++          <span>마지막 observation 조회: {formatTimestamp(model.queriedAt)}</span>
++          <a href={model.repository.htmlUrl} target="_blank" rel="noreferrer" className="font-semibold text-teal-700 underline dark:text-teal-300">GitHub에서 열기</a>
++        </div>
++      ) : null}
+     </section>
+   );
+-}
++}
+\ No newline at end of file
+diff --git a/src/features/dev-control/github/githubApi.ts b/src/features/dev-control/github/githubApi.ts
+index 9ca956d..906e79c 100644
+--- a/src/features/dev-control/github/githubApi.ts
++++ b/src/features/dev-control/github/githubApi.ts
+@@ -1,5 +1,6 @@
+ import type {
+   GitHubBranchOption,
++  GitHubCommitHistoryPage,
+   GitHubConfigInput,
+   GitHubConfigService,
+   GitHubConfigStatus,
+@@ -80,4 +81,18 @@ export const githubApi = {
+       branch,
+     });
+   },
++
++  async listCommitHistory(
++    owner: string,
++    repository: string,
++    branch: string,
++    page: number,
++  ): Promise<GitHubCommitHistoryPage> {
++    return (await getInvoke())<GitHubCommitHistoryPage>("github_list_commit_history", {
++      owner,
++      repository,
++      branch,
++      page,
++    });
++  },
+ };
+diff --git a/src/features/dev-control/github/githubTypes.ts b/src/features/dev-control/github/githubTypes.ts
+index eae1bdf..6251b71 100644
+--- a/src/features/dev-control/github/githubTypes.ts
++++ b/src/features/dev-control/github/githubTypes.ts
+@@ -112,6 +112,26 @@ export interface GitHubRemoteCommit {
+   author: string | null;
+ }
+ 
++/** A read-only GitHub page. This is never persisted into Project data. */
++export interface GitHubCommitHistoryPage {
++  commits: GitHubRemoteCommit[];
++  page: number;
++  hasMore: boolean;
++}
++
++export type GitHubCommitHistoryLoadMode = "reset" | "next";
++
++export interface GitHubProjectCommitHistoryState {
++  repositoryKey: string;
++  branch: string;
++  commits: GitHubRemoteCommit[];
++  nextPage: number;
++  hasMore: boolean;
++  loading: boolean;
++  loaded: boolean;
++  error: string | null;
++}
++
+ export interface GitHubRemotePullRequest {
+   number: number;
+   title: string;
+@@ -157,6 +177,12 @@ export interface GitHubIntegrationService {
+     repository: string,
+     branch: string,
+   ): Promise<GitHubRepositoryReadModel>;
++  listCommitHistory(
++    owner: string,
++    repository: string,
++    branch: string,
++    page: number,
++  ): Promise<GitHubCommitHistoryPage>;
+ }
+ 
+ export interface GitHubIntegrationController {
+@@ -166,6 +192,7 @@ export interface GitHubIntegrationController {
+   repositoryLoadState: GitHubRepositoryLoadState;
+   branches: GitHubBranchOption[];
+   readStates: Readonly<Record<string, GitHubProjectReadState>>;
++  commitHistoryStates: Readonly<Record<string, GitHubProjectCommitHistoryState>>;
+   statusCheckError: string | null;
+   error: string | null;
+   busy: boolean;
+@@ -177,6 +204,10 @@ export interface GitHubIntegrationController {
+   loadRepositories: (search?: string) => Promise<void>;
+   loadBranches: (owner: string, repository: string) => Promise<void>;
+   refreshProject: (project: Pick<Project, "id" | "githubOwner" | "githubRepo" | "branch">) => Promise<void>;
++  loadCommitHistory: (
++    project: Pick<Project, "id" | "githubOwner" | "githubRepo" | "branch">,
++    mode?: GitHubCommitHistoryLoadMode,
++  ) => Promise<void>;
+ }
+ 
+ export const disconnectedGitHubStatus: GitHubConnectionStatus = {
+@@ -195,6 +226,7 @@ export const unavailableGitHubIntegration: GitHubIntegrationController = {
+   repositoryLoadState: { loading: false, diagnostic: null, error: null },
+   branches: [],
+   readStates: {},
++  commitHistoryStates: {},
+   statusCheckError: null,
+   error: null,
+   busy: false,
+@@ -206,6 +238,7 @@ export const unavailableGitHubIntegration: GitHubIntegrationController = {
+   loadRepositories: async () => undefined,
+   loadBranches: async () => undefined,
+   refreshProject: async () => undefined,
++  loadCommitHistory: async () => undefined,
+ };
+ 
+ export function getRemoteVerificationState(
+diff --git a/src/features/dev-control/github/useGitHubIntegration.ts b/src/features/dev-control/github/useGitHubIntegration.ts
+index 2c36ad2..ba37626 100644
+--- a/src/features/dev-control/github/useGitHubIntegration.ts
++++ b/src/features/dev-control/github/useGitHubIntegration.ts
+@@ -1,9 +1,12 @@
+-import { useCallback, useEffect, useState } from "react";
++import { useCallback, useEffect, useRef, useState } from "react";
+ 
+ import { githubApi } from "./githubApi";
+ import {
+   disconnectedGitHubStatus,
+   getGitHubReadStateKey,
++  type GitHubCommitHistoryLoadMode,
++  type GitHubProjectCommitHistoryState,
++  type GitHubRemoteCommit,
+   type GitHubIntegrationController,
+   type GitHubIntegrationService,
+   type GitHubProjectReadState,
+@@ -26,6 +29,19 @@ const idleRepositoryLoadState: GitHubRepositoryLoadState = {
+   error: null,
+ };
+ 
++function mergeCommitHistory(
++  existing: readonly GitHubRemoteCommit[],
++  incoming: readonly GitHubRemoteCommit[],
++): GitHubRemoteCommit[] {
++  const seen = new Set<string>();
++  return [...existing, ...incoming].filter((commit) => {
++    const key = commit.sha.trim().toLowerCase();
++    if (!key || seen.has(key)) return false;
++    seen.add(key);
++    return true;
++  });
++}
++
+ export function useGitHubIntegration(
+   service: GitHubIntegrationService = githubApi,
+ ): GitHubIntegrationController {
+@@ -37,9 +53,16 @@ export function useGitHubIntegration(
+   );
+   const [branches, setBranches] = useState<GitHubIntegrationController["branches"]>([]);
+   const [readStates, setReadStates] = useState<Record<string, GitHubProjectReadState>>({});
++  const [commitHistoryStates, setCommitHistoryStates] = useState<
++    Record<string, GitHubProjectCommitHistoryState>
++  >({});
++  const commitHistoryStatesRef = useRef(commitHistoryStates);
+   const [statusCheckError, setStatusCheckError] = useState<string | null>(null);
+   const [error, setError] = useState<string | null>(null);
+   const [busy, setBusy] = useState(false);
++  useEffect(() => {
++    commitHistoryStatesRef.current = commitHistoryStates;
++  }, [commitHistoryStates]);
+ 
+   const refreshStatus = useCallback(async () => {
+     try {
+@@ -117,6 +140,7 @@ export function useGitHubIntegration(
+       setRepositoryLoadState(idleRepositoryLoadState);
+       setBranches([]);
+       setReadStates({});
++      setCommitHistoryStates({});
+     } catch (disconnectError) {
+       setError(errorMessage(disconnectError, "GitHub 연결을 해제하지 못했습니다."));
+     } finally {
+@@ -197,6 +221,90 @@ export function useGitHubIntegration(
+     }
+   }, [service]);
+ 
++  const loadCommitHistory = useCallback(
++    async (
++      project: Parameters<GitHubIntegrationController["loadCommitHistory"]>[0],
++      mode: GitHubCommitHistoryLoadMode = "reset",
++    ) => {
++      const owner = project.githubOwner?.trim();
++      const repository = project.githubRepo?.trim();
++      const branch = project.branch?.trim();
++      if (!owner || !repository || !branch) return;
++
++      const key = getGitHubReadStateKey(project.id);
++      const repositoryKey = `${owner}/${repository}`;
++      const current = commitHistoryStatesRef.current[key];
++      const reset =
++        mode === "reset" ||
++        current?.repositoryKey !== repositoryKey ||
++        current?.branch !== branch;
++      if (!reset && (!current || current.loading || !current.hasMore)) return;
++
++      const page = reset ? 1 : current.nextPage;
++      setCommitHistoryStates((states) => ({
++        ...states,
++        [key]: {
++          repositoryKey,
++          branch,
++          commits: reset ? [] : (states[key]?.commits ?? []),
++          nextPage: page,
++          hasMore: reset ? true : (states[key]?.hasMore ?? true),
++          loading: true,
++          loaded: false,
++          error: null,
++        },
++      }));
++
++      try {
++        const result = await service.listCommitHistory(owner, repository, branch, page);
++        setCommitHistoryStates((states) => {
++          const latest = states[key];
++          if (
++            !latest ||
++            latest.repositoryKey !== repositoryKey ||
++            latest.branch !== branch
++          ) {
++            return states;
++          }
++          return {
++            ...states,
++            [key]: {
++              ...latest,
++              commits: mergeCommitHistory(reset ? [] : latest.commits, result.commits),
++              nextPage: page + 1,
++              hasMore: result.hasMore,
++              loading: false,
++              loaded: true,
++              error: null,
++            },
++          };
++        });
++      } catch (historyError) {
++        setCommitHistoryStates((states) => {
++          const latest = states[key];
++          if (
++            !latest ||
++            latest.repositoryKey !== repositoryKey ||
++            latest.branch !== branch
++          ) {
++            return states;
++          }
++          return {
++            ...states,
++            [key]: {
++              ...latest,
++              loading: false,
++              loaded: true,
++              error: errorMessage(historyError, "GitHub commit history를 조회하지 못했습니다."),
++            },
++          };
++        });
++      }
++    },
++    [service],
++  );
++
++
+   return {
+     status,
+     deviceFlow,
+@@ -204,6 +312,7 @@ export function useGitHubIntegration(
+     repositoryLoadState,
+     branches,
+     readStates,
++    commitHistoryStates,
+     statusCheckError,
+     error,
+     busy,
+@@ -215,5 +324,6 @@ export function useGitHubIntegration(
+     loadRepositories,
+     loadBranches,
+     refreshProject,
++    loadCommitHistory,
+   };
+ }
+diff --git a/src/features/dev-control/useDevControlActions.ts b/src/features/dev-control/useDevControlActions.ts
+index 42c2fea..8d7a0e8 100644
+--- a/src/features/dev-control/useDevControlActions.ts
++++ b/src/features/dev-control/useDevControlActions.ts
+@@ -53,8 +53,8 @@ export interface DevControlActions {
+     githubOwner?: string | null;
+     githubRepo?: string | null;
+     status: DevProjectStatus;
+-    currentSummary: string;
+-    targetSummary: string;
++    currentSummary?: string;
++    targetSummary?: string;
+     lastVerifiedCommit: string | null;
+     lastVerifiedAt: string | null;
+     backfillInput?: BackfillInput;
+diff --git a/src/features/dev-control/workspace/ProjectWorkspace.tsx b/src/features/dev-control/workspace/ProjectWorkspace.tsx
+index f64f5ea..f106a74 100644
+--- a/src/features/dev-control/workspace/ProjectWorkspace.tsx
++++ b/src/features/dev-control/workspace/ProjectWorkspace.tsx
+@@ -130,8 +130,6 @@ export function ProjectWorkspace({
+     githubOwner: null as string | null,
+     githubRepo: null as string | null,
+     status: "PLANNED" as DevProjectStatus,
+-    currentSummary: "",
+-    targetSummary: "",
+     lastVerifiedCommit: "",
+     lastVerifiedAt: "",
+   });
+@@ -159,8 +157,6 @@ export function ProjectWorkspace({
+         githubOwner: null,
+         githubRepo: null,
+         status: "PLANNED",
+-        currentSummary: "",
+-        targetSummary: "",
+         lastVerifiedCommit: "",
+         lastVerifiedAt: "",
+       });
+@@ -177,8 +173,6 @@ export function ProjectWorkspace({
+       githubOwner: project.githubOwner,
+       githubRepo: project.githubRepo,
+       status: project.status,
+-      currentSummary: project.currentSummary,
+-      targetSummary: project.targetSummary,
+       lastVerifiedCommit: project.lastVerifiedCommit ?? "",
+       lastVerifiedAt: toDateTimeLocal(project.lastVerifiedAt),
+     });
+@@ -237,7 +231,7 @@ export function ProjectWorkspace({
+       projectDraft.branch,
+       projectDraft.lastVerifiedCommit,
+       toIsoOrNull(projectDraft.lastVerifiedAt),
+-      readState?.model ? [readState.model.remoteHead?.sha, ...readState.model.recentCommits.map((commit) => commit.sha)] : [],
++      [readState?.model?.remoteHead?.sha],
+     );
+     if (repositoryFields.error) {
+       setProjectFormError(repositoryFields.error);
+@@ -251,8 +245,6 @@ export function ProjectWorkspace({
+       ...normalizedRepositoryFields,
+       ...normalizeProjectGitHubFields(repositoryMode, projectDraft.githubRepositoryId, projectDraft.githubOwner, projectDraft.githubRepo),
+       status: projectDraft.status,
+-      currentSummary: projectDraft.currentSummary,
+-      targetSummary: projectDraft.targetSummary,
+       backfillInput: undefined,
+     };
+     if (mode === "create" || !project) {
+@@ -322,7 +314,7 @@ export function ProjectWorkspace({
+                   <Field label="이름" value={projectDraft.name} onChange={(value) => setProjectDraft((draft) => ({ ...draft, name: value }))} />
+                   <label className="grid gap-1 text-[11px] font-medium text-slate-600 dark:text-neutral-300"><span>상태</span><select className="rounded border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-950" value={projectDraft.status} onChange={(event) => setProjectDraft((draft) => ({ ...draft, status: event.target.value as DevProjectStatus }))}>{PROJECT_STATUSES.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}</select></label>
+                   <fieldset className="grid gap-2 rounded border border-slate-200 p-2 dark:border-neutral-800"><legend className="px-1 text-[11px] font-semibold text-slate-600 dark:text-neutral-300">Repository 연결</legend><div className="flex flex-wrap gap-3 text-xs"><label className="inline-flex items-center gap-2"><input type="radio" checked={repositoryMode === "github"} onChange={() => handleRepositoryModeChange("github")} />GitHub Repository</label><label className="inline-flex items-center gap-2"><input type="radio" checked={repositoryMode === "text"} onChange={() => handleRepositoryModeChange("text")} />GitHub 미연결</label></div>{repositoryMode === "github" ? <GitHubRepositoryPicker integration={github} repository={projectDraft.repository} branch={projectDraft.branch} githubRepositoryId={projectDraft.githubRepositoryId} githubOwner={projectDraft.githubOwner} githubRepo={projectDraft.githubRepo} onRepositoryChange={(value) => setProjectDraft((draft) => ({ ...draft, repository: value, githubRepositoryId: null, githubOwner: null, githubRepo: null }))} onBranchChange={(value) => setProjectDraft((draft) => ({ ...draft, branch: value }))} onIdentityChange={handleRepositorySelection} /> : <p className="text-[11px] text-slate-500">GitHub 연결 없이 상태를 관리합니다.</p>}</fieldset>
+-                  <div className="grid grid-cols-1 gap-2 md:grid-cols-2"><Field label="CURRENT" value={projectDraft.currentSummary} onChange={(value) => setProjectDraft((draft) => ({ ...draft, currentSummary: value }))} multiline /><Field label="TARGET" value={projectDraft.targetSummary} onChange={(value) => setProjectDraft((draft) => ({ ...draft, targetSummary: value }))} multiline /></div>
++
+                   {repositoryMode === "github" ? <div className="grid grid-cols-1 gap-2 md:grid-cols-2"><Field label="Last verified commit" value={projectDraft.lastVerifiedCommit} onChange={(value) => setProjectDraft((draft) => ({ ...draft, lastVerifiedCommit: value }))} /><Field label="Last verified time" value={projectDraft.lastVerifiedAt} onChange={(value) => setProjectDraft((draft) => ({ ...draft, lastVerifiedAt: value }))} /></div> : null}
+                   {projectFormError ? <p role="alert" className="rounded border border-red-200 bg-red-50 px-2 py-1.5 text-xs text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">{projectFormError}</p> : null}
+                   <div className="flex flex-wrap gap-2"><button type="submit" className="rounded bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white">저장</button>{project ? <button type="button" onClick={() => actions.deleteProject(project.id)} className="rounded border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-700">프로젝트 삭제</button> : null}</div>
+@@ -335,12 +327,28 @@ export function ProjectWorkspace({
+           {activeTab === "github" ? (
+             <div className="grid gap-3">
+               <GitHubConnectionBar integration={github} />
+-              {project ? <GitHubRepositoryObservation project={project} readState={readState} onRefresh={() => void github.refreshProject(project)} /> : <Section title="GITHUB"><p className="text-xs text-slate-500">프로젝트를 저장한 뒤 remote observation을 조회할 수 있습니다.</p></Section>}
++              {project ? (
++                <GitHubRepositoryObservation
++                  project={project}
++                  readState={readState}
++                  commitHistoryState={github.commitHistoryStates[project.id]}
++                  canLoadCommitHistory={github.status.connected}
++                  onRefresh={() => {
++                    void github.refreshProject(project);
++                    void github.loadCommitHistory(project, "reset");
++                  }}
++                  onLoadCommitHistory={(mode) => void github.loadCommitHistory(project, mode)}
++                />
++              ) : (
++                <Section title="GITHUB"><p className="text-xs text-slate-500">프로젝트를 저장한 뒤 remote observation을 조회할 수 있습니다.</p></Section>
++              )}
+             </div>
+           ) : null}
+ 
+           {activeTab === "plan" ? (
+-            <div className="grid gap-3">
++            <div className="grid gap-3">              <p className="rounded border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-300">
++                목표와 운영 우선순위는 Milestones 및 OPEN NEXT / LATER / BLOCKED에서 관리합니다.
++              </p>
+               <Section title="MILESTONES"><form className="mb-2 flex gap-2" onSubmit={submitMilestone}><input className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-950" placeholder="마일스톤 추가" value={milestoneTitle} onChange={(event) => setMilestoneTitle(event.target.value)} /><button type="submit" disabled={!project} className="rounded bg-slate-800 px-2 text-xs text-white disabled:opacity-50">추가</button></form><div className="grid gap-1">{selectedMilestones.map((item) => <div key={item.id} className="flex flex-wrap items-center gap-2 rounded border border-slate-200 p-2 text-xs dark:border-neutral-800"><input className="min-w-0 flex-1 bg-transparent" value={item.title} onChange={(event) => actions.updateProjectMilestone(item.id, { title: event.target.value })} /><select className="rounded border border-slate-200 bg-transparent text-[10px] dark:border-neutral-700" value={item.status} onChange={(event) => actions.updateProjectMilestone(item.id, { status: event.target.value as DevMilestoneStatus })}>{MILESTONE_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}</select><button type="button" onClick={() => actions.deleteProjectMilestone(item.id)} className="text-rose-600">삭제</button></div>)}</div></Section>
+               <Section title="NEXT / LATER / BLOCKED"><form className="mb-2 flex flex-wrap gap-2" onSubmit={submitAction}><input className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-950" placeholder="다음 작업 추가" value={actionTitle} onChange={(event) => setActionTitle(event.target.value)} /><select className="rounded border border-slate-300 bg-transparent text-[10px] dark:border-neutral-700" value={actionType} onChange={(event) => setActionType(event.target.value as DevActionType)}>{ACTION_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}</select><button type="submit" disabled={!project} className="rounded bg-slate-800 px-2 text-xs text-white disabled:opacity-50">추가</button></form><div className="grid gap-1">{ACTION_TYPES.map((type) => <div key={type} className="grid gap-1"><p className="text-[10px] font-semibold text-slate-500">{type}</p>{selectedActions.filter((item) => item.type === type).map((item) => <div key={item.id} className="flex flex-wrap items-center gap-2 rounded border border-slate-200 p-2 text-xs dark:border-neutral-800"><input className="min-w-0 flex-1 bg-transparent" value={item.title} onChange={(event) => actions.updateProjectAction(item.id, { title: event.target.value })} /><select className="rounded border border-slate-200 bg-transparent text-[10px] dark:border-neutral-700" value={item.status} onChange={(event) => actions.updateProjectAction(item.id, { status: event.target.value as DevActionStatus })}>{ACTION_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}</select><button type="button" onClick={() => actions.deleteProjectAction(item.id)} className="text-rose-600">삭제</button></div>)}</div>)}</div></Section>
+               <Section title="IDEAS"><form className="mb-2 flex gap-2" onSubmit={submitIdea}><input className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-950" placeholder="아이디어 추가" value={ideaTitle} onChange={(event) => setIdeaTitle(event.target.value)} /><button type="submit" disabled={!project} className="rounded bg-slate-800 px-2 text-xs text-white disabled:opacity-50">추가</button></form><div className="grid gap-1">{selectedIdeas.map((item) => <div key={item.id} className="flex items-center gap-2 rounded border border-slate-200 p-2 text-xs dark:border-neutral-800"><input className="min-w-0 flex-1 bg-transparent" value={item.title} onChange={(event) => actions.updateProjectIdea(item.id, { title: event.target.value })} /><button type="button" onClick={() => actions.deleteProjectIdea(item.id)} className="text-rose-600">삭제</button></div>)}</div></Section>
+diff --git a/src/features/dev-control/workspace/projectWorkspaceBridge.ts b/src/features/dev-control/workspace/projectWorkspaceBridge.ts
+index d8418a1..2783933 100644
+--- a/src/features/dev-control/workspace/projectWorkspaceBridge.ts
++++ b/src/features/dev-control/workspace/projectWorkspaceBridge.ts
+@@ -16,7 +16,9 @@ import type { DevControlActions } from "../useDevControlActions";
+ import {
+   disconnectedGitHubStatus,
+   unavailableGitHubIntegration,
++  type GitHubCommitHistoryLoadMode,
+   type GitHubIntegrationController,
++  type GitHubProjectCommitHistoryState,
+   type GitHubProjectReadState,
+   type GitHubRepositoryLoadState,
+   type GitHubRepositoryOption,
+@@ -43,6 +45,7 @@ export interface ProjectWorkspaceGitHubState {
+   repositoryLoadState: GitHubRepositoryLoadState;
+   branches: GitHubIntegrationController["branches"];
+   readStates: Record<string, GitHubProjectReadState>;
++  commitHistoryStates: Record<string, GitHubProjectCommitHistoryState>;
+   statusCheckError: string | null;
+   error: string | null;
+   busy: boolean;
+@@ -90,7 +93,12 @@ export type ProjectWorkspaceGitHubCommand =
+   | { type: "disconnect" }
+   | { type: "loadRepositories"; search?: string }
+   | { type: "loadBranches"; owner: string; repository: string }
+-  | { type: "refreshProject"; project: Pick<Project, "id" | "githubOwner" | "githubRepo" | "branch"> };
++  | { type: "refreshProject"; project: Pick<Project, "id" | "githubOwner" | "githubRepo" | "branch"> }
++  | {
++      type: "loadCommitHistory";
++      project: Pick<Project, "id" | "githubOwner" | "githubRepo" | "branch">;
++      mode?: GitHubCommitHistoryLoadMode;
++    };
+ 
+ function githubStateFromController(
+   github: GitHubIntegrationController,
+@@ -102,6 +110,7 @@ function githubStateFromController(
+     repositoryLoadState: github.repositoryLoadState,
+     branches: github.branches,
+     readStates: { ...github.readStates },
++    commitHistoryStates: { ...github.commitHistoryStates },
+     statusCheckError: github.statusCheckError,
+     error: github.error,
+     busy: github.busy,
+@@ -246,6 +255,9 @@ export function useProjectWorkspaceHost({
+             case "refreshProject":
+               void current.refreshProject(payload.project);
+               break;
++            case "loadCommitHistory":
++              void current.loadCommitHistory(payload.project, payload.mode);
++              break;
+           }
+         },
+       );
+@@ -355,6 +367,8 @@ export function useProjectWorkspaceClient() {
+       loadRepositories: (search) => emitGitHub({ type: "loadRepositories", search }),
+       loadBranches: (owner, repository) => emitGitHub({ type: "loadBranches", owner, repository }),
+       refreshProject: (project) => emitGitHub({ type: "refreshProject", project }),
++      loadCommitHistory: (project, mode) =>
++        emitGitHub({ type: "loadCommitHistory", project, mode }),
+     };
+   }, [emitGitHub, state?.github]);
+ 
+@@ -395,6 +409,7 @@ export const emptyProjectWorkspaceState: ProjectWorkspaceState = {
+     repositoryLoadState: { loading: false, diagnostic: null, error: null },
+     branches: [],
+     readStates: {},
++    commitHistoryStates: {},
+     statusCheckError: null,
+     error: null,
+     busy: false,
