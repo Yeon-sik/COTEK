@@ -1,3 +1,4 @@
+import { getPlatformCapabilities } from "@personal-os/platform/capabilities";
 import {
   AlertCircle,
   Check,
@@ -663,6 +664,7 @@ function RowInspector({
 
 export function DbEditorApp() {
   const editor = useDbEditor();
+  const [closeError, setCloseError] = useState("");
   const {
     projects,
     schemas,
@@ -694,8 +696,12 @@ export function DbEditorApp() {
   }, [editor.loadProjects, patVerified, resources.projects.status]);
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-slate-100 text-slate-900 dark:bg-black dark:text-neutral-100">
+    <div className="os-db-editor flex h-full min-h-0 w-full flex-col bg-slate-100 text-slate-900 dark:bg-black dark:text-neutral-100">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-300 bg-white px-5 py-4 dark:border-neutral-800 dark:bg-neutral-950">
+        {getPlatformCapabilities().isIOS && <button type="button" className="min-h-11 px-3"
+          onClick={() => void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().close())
+            .catch(() => setCloseError("편집기 창을 닫지 못했습니다."))}>편집기 닫기</button>}
+        {closeError && <p role="alert">{closeError}</p>}
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-teal-700 text-white dark:bg-teal-500 dark:text-black">
             <Database className="h-5 w-5" aria-hidden="true" />

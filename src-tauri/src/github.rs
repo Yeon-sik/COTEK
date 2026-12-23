@@ -8,7 +8,6 @@ use std::{
     sync::Mutex,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tauri::Manager;
 
 const GITHUB_API_BASE_URL: &str = "https://api.github.com";
 const GITHUB_OAUTH_BASE_URL: &str = "https://github.com";
@@ -126,8 +125,8 @@ impl GitHubCredentialStore {
         Self
     }
 
-    fn entry(&self) -> Result<keyring::Entry, GitHubError> {
-        keyring::Entry::new(CREDENTIAL_SERVICE, CREDENTIAL_USERNAME).map_err(|_| {
+    fn entry(&self) -> Result<crate::credentials::Entry, GitHubError> {
+        crate::credentials::entry(CREDENTIAL_SERVICE, CREDENTIAL_USERNAME).map_err(|_| {
             GitHubError::new(
                 GitHubErrorCode::CredentialStore,
                 "OS Credential Store를 사용할 수 없습니다.",
@@ -138,7 +137,7 @@ impl GitHubCredentialStore {
     fn get(&self) -> Result<Option<StoredGitHubCredential>, GitHubError> {
         let value = match self.entry()?.get_password() {
             Ok(value) => value,
-            Err(keyring::Error::NoEntry) => return Ok(None),
+            Err(crate::credentials::Error::NoEntry) => return Ok(None),
             Err(_) => {
                 return Err(GitHubError::new(
                     GitHubErrorCode::CredentialStore,
@@ -188,7 +187,7 @@ impl GitHubCredentialStore {
 
     fn delete(&self) -> Result<(), GitHubError> {
         match self.entry()?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Ok(()) | Err(crate::credentials::Error::NoEntry) => Ok(()),
             Err(_) => Err(GitHubError::new(
                 GitHubErrorCode::CredentialStore,
                 "OS Credential Store에서 GitHub 연결 정보를 삭제하지 못했습니다.",
@@ -1425,7 +1424,7 @@ fn github_env_candidates(app: &tauri::AppHandle) -> Vec<PathBuf> {
             candidates.push(path);
         }
     }
-    if let Ok(config_dir) = app.path().app_config_dir() {
+    if let Ok(config_dir) = crate::profile_dir(app) {
         candidates.push(config_dir.join(".env"));
         candidates.push(config_dir.join("yeonsik-note.env"));
     }
@@ -1442,8 +1441,7 @@ fn github_env_candidates(app: &tauri::AppHandle) -> Vec<PathBuf> {
 }
 
 fn github_config_path(app: &tauri::AppHandle) -> Result<PathBuf, GitHubError> {
-    app.path()
-        .app_config_dir()
+    crate::profile_dir(app)
         .map(|config_dir| config_dir.join(GITHUB_CONFIG_FILE_NAME))
         .map_err(|error| {
             GitHubError::new(
@@ -2030,6 +2028,10 @@ pub async fn github_read_commit_history(
     api.read_commit_history(&token, &owner, &repository, &branch, page)
         .await
 }
+
+#[cfg(test)]
+#[path = "github_loopback_test.rs"]
+mod loopback_provider;
 
 #[cfg(test)]
 mod tests {

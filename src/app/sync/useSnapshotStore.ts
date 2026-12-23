@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type MutableRefObject } from "react";
 
-import { createEmptySnapshot } from "../../lib/storage/storageAdapter";
+import { createEmptySnapshot } from "@personal-os/data/storage";
 import type { LocalDataSnapshot } from "../../types";
 
 export type SnapshotUpdater = (

@@ -244,7 +244,47 @@ pub async fn open_db_editor_window(
         })?
     }
 
-    #[cfg(not(desktop))]
+    #[cfg(target_os = "ios")]
+    {
+        let presentation_error = |_| {
+            DbEditorError::new(
+                DbEditorErrorCode::NativeWindow,
+                "편집기 창을 열지 못했습니다.",
+            )
+        };
+        let editor = if let Some(existing) = app.get_webview_window(DB_EDITOR_WINDOW_LABEL) {
+            existing
+        } else {
+            let editor = tauri::WebviewWindowBuilder::new(
+                &app,
+                DB_EDITOR_WINDOW_LABEL,
+                tauri::WebviewUrl::App("index.html".into()),
+            )
+            .build()
+            .map_err(presentation_error)?;
+            // Reuse the editor's independently authorized UIWindow. Destroying and immediately
+            // recreating a second window with the same label races UIKit's close transition.
+            let handle = app.clone();
+            editor.on_window_event(move |event| {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    if let Some(editor) = handle.get_webview_window(DB_EDITOR_WINDOW_LABEL) {
+                        if editor.hide().is_ok() {
+                            api.prevent_close();
+                            let _ = window.set_focus();
+                            // Discard unsaved input and reread Keychain status for the next visit.
+                            let _ = editor.reload();
+                        }
+                    }
+                }
+            });
+            editor
+        };
+        editor
+            .show()
+            .and_then(|_| editor.set_focus())
+            .map_err(presentation_error)
+    }
+    #[cfg(target_os = "android")]
     {
         let _ = app;
         Err(DbEditorError::new(

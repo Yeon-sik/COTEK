@@ -15,6 +15,8 @@
     "allow-deadline-exact-alarm-status",
     "allow-deadline-open-exact-alarm-settings",
     "allow-load-runtime-config",
+    "allow-load-local-snapshot",
+    "allow-save-local-snapshot",
     "allow-load-persisted-device",
     "allow-save-persisted-device",
     "allow-quick-capture-shortcut-status",
@@ -38,6 +40,7 @@
     "allow-github-disconnect",
     "allow-github-list-repositories",
     "allow-github-list-branches",
-    "allow-github-read-repository"
+    "allow-github-read-repository",
+    "allow-github-read-commit-history"
   ]
 }

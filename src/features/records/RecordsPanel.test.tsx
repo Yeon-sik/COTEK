@@ -1,8 +1,8 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LocalDataSnapshot, Task } from "../../types";
-import type { FitnessNutritionSummaryV1 } from "../fitness-summary/fitnessNutritionContract";
-import type { SyncStatus } from "../../lib/sync/syncTypes";
+import type { FitnessNutritionSummaryV1 } from "@personal-os/data/fitness-nutrition";
+import type { SyncStatus } from "@personal-os/data/sync";
 import { QuickActionOverlay } from "../command-center/quickActions/QuickActionOverlay";
 import { RecordCalendar } from "./RecordCalendar";
 import { RecordsPanel } from "./RecordsPanel";
@@ -89,6 +89,7 @@ function renderPanel(selectedDate = today, snapshotOverride: LocalDataSnapshot =
     onToggleTask: vi.fn(),
   };
   let renderer!: ReactTestRenderer;
+  const target = { focus: vi.fn(), scrollIntoView: vi.fn() };
   act(() => {
     renderer = create(
       <RecordsPanel
@@ -98,10 +99,11 @@ function renderPanel(selectedDate = today, snapshotOverride: LocalDataSnapshot =
         financeEnabled={false}
         {...callbacks}
       />,
+      { createNodeMock: element => element.props["aria-label"] === "선택 날짜 기록" ? target : null },
     );
   });
   renderers.push(renderer);
-  return { renderer, callbacks };
+  return { renderer, callbacks, target };
 }
 
 function textContent(instance: ReactTestInstance): string {
@@ -128,6 +130,28 @@ afterEach(() => {
 });
 
 describe("RecordsPanel calendar-first record hub", () => {
+  it("moves focus to the selected date without changing the date or opening an editor", () => {
+    const { renderer, callbacks, target } = renderPanel();
+    const region = renderer.root.findByProps({ "aria-label": "선택 날짜 기록" });
+    const jump = renderer.root.findByProps({ "aria-controls": region.props.id });
+    expect(textContent(jump)).toBe("기록 보기");
+    act(() => jump.props.onClick());
+    expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    expect(target.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(callbacks.onSelectDate).not.toHaveBeenCalled();
+    expect(renderer.root.findAllByType(QuickActionOverlay)).toHaveLength(0);
+  });
+
+  it("requires a confirmed deletion from the daily list", async () => {
+    const { renderer, callbacks } = renderPanel();
+    const remove = renderer.root.findByProps({ "aria-label": "할 일 삭제" });
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    await act(async () => { await remove.props.onClick(); });
+    expect(callbacks.onDeleteTask).not.toHaveBeenCalled();
+    await act(async () => { await remove.props.onClick(); });
+    expect(callbacks.onDeleteTask).toHaveBeenCalledWith(task.id);
+  });
+
   it("keeps the existing stacked calendar first, date selection, and task completion", () => {
     const { renderer, callbacks } = renderPanel();
     const section = renderer.root.findByType("section");
@@ -177,15 +201,15 @@ describe("RecordsPanel calendar-first record hub", () => {
     expect(rendered).toContain("개별 메뉴와 원본 식사 정보는 Fitness App에서 확인하세요.");
   });
 
-  it("retains the past-date confirmation and backfill mode", () => {
+  it("waits for native consent and retains the past-date backfill mode", async () => {
     const { renderer } = renderPanel("2026-10-01");
     const source = { focus: vi.fn() } as unknown as HTMLElement;
     const selected = renderer.root.findByType(SelectedDateRecords);
-    vi.mocked(window.confirm).mockReturnValueOnce(false);
-    act(() => selected.props.onOpenBackfillAction(source));
+    vi.mocked(window.confirm).mockResolvedValueOnce(false);
+    await act(async () => selected.props.onOpenBackfillAction(source));
     expect(renderer.root.findAllByType(QuickActionOverlay)).toHaveLength(0);
 
-    act(() => selected.props.onOpenBackfillAction(source));
+    await act(async () => selected.props.onOpenBackfillAction(source));
     expect(window.confirm).toHaveBeenCalledTimes(2);
     expect(renderer.root.findByType(QuickActionOverlay).props.isBackfill).toBe(true);
     expect(renderer.root.findByType(QuickActionOverlay).props.selectedDate).toBe("2026-10-01");

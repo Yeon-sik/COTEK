@@ -1,18 +1,9 @@
 import type { Task } from "../../types";
-import { reconcileDeadlineNotifications, type DeadlineSettings, type OwnedDeadlineNotification } from "./deadlinePlanner";
+import { reconcileDeadlineNotifications, type DeadlineSettings, type OwnedDeadlineNotification } from "@personal-os/domain/deadlines";
 import { DeadlineStorage } from "./deadlineStorage";
 
-export interface PendingDeadlineNotification { id: number; title?: string; body?: string }
-export interface DeadlineTransport {
-  supported: boolean;
-  permission(): Promise<boolean>;
-  exactPermission(): Promise<boolean>;
-  requestPermission(): Promise<boolean>;
-  openExactSettings(): Promise<void>;
-  pending(): Promise<PendingDeadlineNotification[]>;
-  cancel(ids: number[]): Promise<void>;
-  schedule(notification: OwnedDeadlineNotification): Promise<void>;
-}
+import type { DeadlineTransport } from "@personal-os/platform/notification-transport";
+export type { DeadlineTransport, PendingDeadlineNotification } from "@personal-os/platform/notification-transport";
 export interface DeadlineRuntimeStatus {
   permission: "unknown" | "granted" | "denied" | "unsupported";
   exactGranted: boolean;
@@ -47,7 +38,7 @@ export class DeadlineScheduler {
     const knownIds = new Set(owned.map(row => row.id));
     const plan = reconcileDeadlineNotifications(tasks, { ...settings, enabled: settings.enabled && granted && exactGranted }, clock(), scope,
       owned.map(row => pendingById.has(row.id) ? row : { ...row, applied: false }),
-      pending.filter(row => !knownIds.has(row.id)).map(row => row.id));
+      pending.filter(row => !knownIds.has(row.id)).map(row => row.id), undefined, this.transport.maxPending);
     for (const row of plan.cancel) {
       if (pendingById.has(row.id)) await this.transport.cancel([row.id]);
       owned = owned.filter(item => item.key !== row.key);

@@ -1,5 +1,5 @@
 import type { Task } from "../../types";
-import { getVisibleTasks, updateTask } from "./taskService";
+import { getVisibleTasks, updateTask } from "@personal-os/domain/tasks";
 
 export type TaskDropPlacement = "before" | "after";
 

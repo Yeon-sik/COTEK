@@ -3,8 +3,8 @@ import type { DeadlineNotificationsRuntime } from "../../features/deadline-notif
 
 export function DeadlineNotificationSettingsSection({ notifications: runtime }: { notifications: DeadlineNotificationsRuntime }) {
   const unsupported = runtime.status.permission === "unsupported";
-  const permission = unsupported ? "Android 앱에서 사용할 수 있습니다." : runtime.status.permission === "granted"
-    ? runtime.status.exactGranted ? "알림·정확한 예약 권한 허용됨" : "정확한 알림 권한 필요"
+  const permission = unsupported ? "Android 또는 iOS 앱에서 사용할 수 있습니다." : runtime.status.permission === "granted"
+    ? runtime.status.exactGranted ? "알림 예약 허용됨" : "정확한 알림 권한 필요"
     : runtime.status.permission === "denied" ? "알림 권한 없음" : "알림 권한 확인 중";
   return (
     <section className="rounded-md border border-slate-200 bg-white p-3 dark:border-neutral-800 dark:bg-black" aria-labelledby="deadline-notification-title">

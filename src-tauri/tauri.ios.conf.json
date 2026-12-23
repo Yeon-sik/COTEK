@@ -1,0 +1,9 @@
+{
+  "build": {
+    "devUrl": "http://localhost:1422",
+    "frontendDist": "../dist/ios"
+  },
+  "bundle": {
+    "iOS": { "minimumSystemVersion": "15.0" }
+  }
+}

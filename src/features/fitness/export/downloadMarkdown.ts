@@ -1,5 +1,11 @@
-// 브라우저 환경에서 생성한 markdown 문자열을 파일로 내려받게 합니다.
-export function downloadMarkdown(fileName: string, markdown: string): void {
+import { getPlatformCapabilities } from "@personal-os/platform/capabilities";
+
+export async function downloadMarkdown(fileName: string, markdown: string): Promise<void> {
+  if (getPlatformCapabilities().isIOS) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("plugin:personal-mobile|share_markdown", { fileName, markdown });
+    return;
+  }
   const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");

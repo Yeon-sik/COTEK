@@ -1,5 +1,5 @@
 import type { Project } from "../../../types";
-import { isGitHubCommitSha } from "../../../lib/dataTrust/projectGitHubIdentity";
+import { isGitHubCommitSha } from "@personal-os/domain/project-github";
 
 export interface GitHubConnectionStatus {
   configured: boolean;

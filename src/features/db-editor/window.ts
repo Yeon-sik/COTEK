@@ -1,13 +1,14 @@
-import { getPlatformCapabilities } from "../../lib/platform/capabilities";
+import { getPlatformCapabilities } from "@personal-os/platform/capabilities";
 import { normalizeDbEditorError } from "./model";
 
 export const DB_EDITOR_WINDOW_LABEL = "db-editor";
 
 export async function openDbEditorWindow(): Promise<void> {
-  if (!getPlatformCapabilities().isTauriDesktop) {
+  const platform = getPlatformCapabilities();
+  if (!platform.isTauriDesktop && !platform.isIOS) {
     throw {
       code: "unsupported",
-      message: "DB Editor는 데스크톱 Tauri 앱에서만 사용할 수 있습니다.",
+      message: "DB Editor는 Windows와 iOS 앱에서 사용할 수 있습니다.",
       status: null,
       retryAfterSeconds: null,
     };

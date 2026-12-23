@@ -1,7 +1,7 @@
 import { Activity, ArrowUpRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LocalDataSnapshot } from "../../types";
-import { formatKoreanDate } from "../fitness/fitnessDate";
+import { formatKoreanDate } from "@personal-os/domain/dates";
 import { describeActivityDay, getActivityTimeline } from "./activity";
 
 const LEVEL_CLASSES = [

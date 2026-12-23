@@ -12,7 +12,7 @@ import type {
   DevWorkstreamStatus,
   KnowledgeDocumentType,
 } from "../../types";
-import { createId } from "../../lib/storage/id";
+import { createId } from "@personal-os/domain/id";
 import {
   createKnowledgeDocument,
   createKnowledgeDocumentFile,
@@ -81,6 +81,7 @@ interface UseDevControlActionsOptions {
 }
 
 export interface DevControlActions {
+  planProjectAction?: (id: string, date?: string) => void;
   addProject: (input: {
     name: string;
     description?: string;

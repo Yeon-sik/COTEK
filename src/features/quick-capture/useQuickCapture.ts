@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
-import { formatLocalDate } from "../fitness/fitnessDate";
+import { formatLocalDate } from "@personal-os/domain/dates";
+import { isComposingKey } from "./quickInputKeys";
 import {
   DEFAULT_QUICK_CAPTURE_SHORTCUT,
   getGlobalShortcutRegistrationState,
-} from "../../lib/desktop/shortcuts";
+} from "@personal-os/platform/desktop/shortcuts";
 import {
   getDesktopQuickCaptureShortcutStatus,
   listenForDesktopQuickCaptureOpen,
   type DesktopQuickCaptureShortcutStatus,
-} from "../../lib/desktop/quickCapture";
+} from "@personal-os/platform/desktop/quickCapture";
 import {
   parseQuickCaptureDraft,
   type QuickCaptureMode,
@@ -17,13 +18,9 @@ import {
 const SHORTCUT_STORAGE_KEY = "yeonsik-note:quick-capture-shortcut";
 
 interface UseQuickCaptureOptions {
-  onAddMemo: (date: string, title: string, content: string) => void;
-  onAddTask: (
-    text: string,
-    dueDate: string | null,
-    dueTime: string | null,
-    plannedDate?: string | null,
-  ) => void;
+  onOpenToday: () => void;
+  onAddMemo: (date: string, title: string, content: string) => Promise<void>;
+  onAddTask: (date: string, text: string) => Promise<void>;
 }
 
 function loadShortcutPreference(): string {
@@ -51,6 +48,7 @@ function persistShortcutPreference(shortcut: string): string {
 export function useQuickCapture({
   onAddMemo,
   onAddTask,
+  onOpenToday,
 }: UseQuickCaptureOptions) {
   const [isOpen, setIsOpen] = useState(false);
   const [mode, setMode] = useState<QuickCaptureMode>("task");
@@ -94,7 +92,7 @@ export function useQuickCapture({
   }, []);
 
   const saveDraft = useCallback(
-    (draft: string, selectedMode: QuickCaptureMode) => {
+    async (draft: string, selectedMode: QuickCaptureMode) => {
       const parsedDraft = parseQuickCaptureDraft(draft, selectedMode);
 
       if (!parsedDraft) {
@@ -104,9 +102,9 @@ export function useQuickCapture({
       const today = formatLocalDate();
 
       if (parsedDraft.mode === "memo") {
-        onAddMemo(today, parsedDraft.title, parsedDraft.content);
+        await onAddMemo(today, parsedDraft.title, parsedDraft.content);
       } else {
-        onAddTask(parsedDraft.content, null, null, today);
+        await onAddTask(today, parsedDraft.content);
       }
 
       setIsOpen(false);
@@ -124,8 +122,13 @@ export function useQuickCapture({
     let cleanup: () => void = () => undefined;
     let isMounted = true;
 
-    void listenForDesktopQuickCaptureOpen(() => {
-      open();
+    void listenForDesktopQuickCaptureOpen((action) => {
+      if (action === "today-records") {
+        close();
+        onOpenToday();
+      } else {
+        open();
+      }
     }).then((unlisten) => {
       if (isMounted) {
         cleanup = unlisten;
@@ -138,10 +141,11 @@ export function useQuickCapture({
       isMounted = false;
       cleanup();
     };
-  }, [open]);
+  }, [close, onOpenToday, open]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || isComposingKey(event)) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         open();

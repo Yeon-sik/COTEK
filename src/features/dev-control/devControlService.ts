@@ -19,12 +19,12 @@ import type {
   WorkstreamProject,
   DevWorkstreamStatus,
 } from "../../types";
-import { createEntityAuditFields } from "../../lib/dataTrust/backfillMetadata";
+import { createEntityAuditFields } from "@personal-os/domain/backfill";
 import {
   normalizeGitHubCommitForStorage,
   normalizeProjectGitHubIdentity,
-} from "../../lib/dataTrust/projectGitHubIdentity";
-import { createId } from "../../lib/storage/id";
+} from "@personal-os/domain/project-github";
+import { createId } from "@personal-os/domain/id";
 
 export type DevProjectRepositoryMode = "github" | "text";
 

@@ -1,4 +1,4 @@
-import type { DeadlineSettings, OwnedDeadlineNotification } from "./deadlinePlanner";
+import type { DeadlineSettings, OwnedDeadlineNotification } from "@personal-os/domain/deadlines";
 
 export const DEADLINE_SETTINGS_KEY = "personal-os:deadline-settings:v1";
 export const DEADLINE_REGISTRY_KEY = "personal-os:deadline-registry:v1";

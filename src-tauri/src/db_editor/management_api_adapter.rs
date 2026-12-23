@@ -75,6 +75,7 @@ pub trait HttpTransport: Send + Sync {
 #[derive(Clone)]
 pub struct ReqwestTransport {
     client: reqwest::Client,
+    origin: std::borrow::Cow<'static, str>,
 }
 
 impl ReqwestTransport {
@@ -90,7 +91,10 @@ impl ReqwestTransport {
                 )
             })?;
 
-        Ok(Self { client })
+        Ok(Self {
+            client,
+            origin: MANAGEMENT_API_BASE_URL.into(),
+        })
     }
 }
 
@@ -104,7 +108,7 @@ impl HttpTransport for ReqwestTransport {
                 HttpMethod::Get => reqwest::Method::GET,
                 HttpMethod::Post => reqwest::Method::POST,
             };
-            let url = format!("{}{}", MANAGEMENT_API_BASE_URL, request.path);
+            let url = format!("{}{}", self.origin, request.path);
 
             let mut builder = self
                 .client
@@ -368,6 +372,10 @@ pub(crate) fn extract_query_rows(body: &str) -> Result<Vec<Value>, DbEditorError
         )),
     }
 }
+
+#[cfg(test)]
+#[path = "management_loopback_test.rs"]
+mod loopback_provider;
 
 #[cfg(test)]
 mod tests {

@@ -1,10 +1,26 @@
 use std::{collections::HashMap, env, fs, path::PathBuf, sync::Mutex};
 
+mod credentials;
 mod db_editor;
 mod deadline_alarm;
 mod github;
 mod knowledge_vault;
 mod project_workspace;
+#[cfg(test)]
+mod provider_fixture;
+mod snapshot_store;
+
+fn profile_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    // A host that selects an isolated WebView2 profile gets isolated native data too.
+    #[cfg(target_os = "windows")]
+    if let Some(path) = env::var_os("WEBVIEW2_USER_DATA_FOLDER")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+    {
+        return Ok(path.join("personal-os"));
+    }
+    app.path().app_config_dir().map_err(|e| e.to_string())
+}
 
 #[cfg(desktop)]
 use tauri::{
@@ -114,7 +130,7 @@ fn runtime_env_candidates(app: &AppHandle) -> Vec<PathBuf> {
         }
     }
 
-    if let Ok(config_dir) = app.path().app_config_dir() {
+    if let Ok(config_dir) = profile_dir(app) {
         candidates.push(config_dir.join(".env"));
         candidates.push(config_dir.join("yeonsik-note.env"));
     }
@@ -167,8 +183,7 @@ fn load_runtime_config(app: AppHandle) -> RuntimeConfig {
 }
 
 fn persisted_device_path(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_config_dir()
+    profile_dir(app)
         .map(|config_dir| config_dir.join("device.json"))
         .map_err(|error| format!("App config directory is unavailable: {error}"))
 }
@@ -323,7 +338,7 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
         &[&quick_capture_item, &show_item, &hide_item, &quit_item],
     )?;
 
-    let mut tray_builder = TrayIconBuilder::new()
+    let mut tray_builder = TrayIconBuilder::with_id("main-tray")
         .tooltip("Yeonsik's Note")
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -354,22 +369,71 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+#[tauri::command]
+fn set_launcher_icon_mode(app: tauri::AppHandle, mode: String) -> Result<(), String> {
+    let (window_bytes, tray_bytes): (&[u8], &[u8]) = match mode.as_str() {
+        "dark" => (
+            include_bytes!("../icons/launcher-v3/window-dark.png"),
+            include_bytes!("../icons/launcher-v3/tray-dark.png"),
+        ),
+        "light" => (
+            include_bytes!("../icons/launcher-v3/window-white.png"),
+            include_bytes!("../icons/launcher-v3/tray-white.png"),
+        ),
+        _ => return Err("Unsupported launcher icon theme.".to_string()),
+    };
+    #[cfg(desktop)]
+    {
+        let window_icon =
+            tauri::image::Image::from_bytes(window_bytes).map_err(|error| error.to_string())?;
+        let window = app
+            .get_webview_window("main")
+            .ok_or_else(|| "Main window is unavailable.".to_string())?;
+        window
+            .set_icon(window_icon)
+            .map_err(|error| error.to_string())?;
+
+        let tray_icon =
+            tauri::image::Image::from_bytes(tray_bytes).map_err(|error| error.to_string())?;
+        let tray = app
+            .tray_by_id("main-tray")
+            .ok_or_else(|| "System tray icon is unavailable.".to_string())?;
+        tray.set_icon(Some(tray_icon))
+            .map_err(|error| error.to_string())?;
+    }
+
+    #[cfg(mobile)]
+    let _ = (app, window_bytes, tray_bytes);
+
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
+        .plugin(
+            tauri::plugin::Builder::<_, ()>::new("host-platform")
+                .js_init_script(format!(
+                    "Object.defineProperty(window, '__PERSONAL_OS_TARGET__', {{value: '{}'}});",
+                    std::env::consts::OS
+                ))
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_notification::init())
         .plugin(deadline_alarm::init())
         .manage(Mutex::new(QuickCaptureShortcutStatus::unsupported()))
         .manage(github::GitHubState::default())
         .invoke_handler(tauri::generate_handler![
             load_runtime_config,
+            snapshot_store::load_local_snapshot,
+            snapshot_store::save_local_snapshot,
             deadline_alarm::deadline_exact_alarm_status,
             deadline_alarm::deadline_open_exact_alarm_settings,
             load_persisted_device,
             save_persisted_device,
             quick_capture_shortcut_status,
+            set_launcher_icon_mode,
             show_quick_capture,
             db_editor::db_editor_pat_status,
             db_editor::db_editor_save_pat,
@@ -413,15 +477,21 @@ pub fn run() {
                     None::<Vec<&str>>,
                 ))?;
                 setup_global_shortcut(app)?;
-                setup_tray(app)?;
+                if let Err(error) = setup_tray(app) {
+                    eprintln!("System tray is unavailable: {error}");
+                }
             }
 
             Ok(())
         });
 
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(tauri_plugin_personal_mobile::init());
+    #[cfg(not(target_os = "ios"))]
+    let builder = builder.plugin(tauri_plugin_notification::init());
     #[cfg(desktop)]
     let builder = builder.on_window_event(|window, event| {
-        if window.label() == "main" {
+        if window.label() == "main" && window.app_handle().tray_by_id("main-tray").is_some() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();

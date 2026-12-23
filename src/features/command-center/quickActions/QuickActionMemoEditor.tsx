@@ -1,8 +1,17 @@
-import { type FormEvent, type KeyboardEvent, useState } from "react";
+import type { FormEvent, KeyboardEvent } from "react";
 import { Plus, StickyNote } from "lucide-react";
+import { isAndroidLikeRuntime } from "@personal-os/platform/capabilities";
 import type { BackfillInput } from "../../../types";
+import { preventComposingSubmit, shouldSaveMultiline } from "../../quick-capture/quickInputKeys";
+
+interface MemoDraft {
+  title: string;
+  content: string;
+}
 
 interface QuickActionMemoEditorProps {
+  draft: MemoDraft;
+  setDraft: (draft: MemoDraft) => void;
   backfillInput?: BackfillInput;
   selectedDate: string;
   onAddNote: (
@@ -14,15 +23,17 @@ interface QuickActionMemoEditorProps {
 }
 
 export function QuickActionMemoEditor({
+  draft,
+  setDraft,
   backfillInput,
   selectedDate,
   onAddNote,
 }: QuickActionMemoEditorProps) {
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
+  const { title, content } = draft;
+  const mobile = isAndroidLikeRuntime();
 
   function handleTextareaSave(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (shouldSaveMultiline(event, mobile)) {
       event.preventDefault();
       handleSubmit();
     }
@@ -36,8 +47,7 @@ export function QuickActionMemoEditor({
     }
 
     onAddNote(selectedDate, title, content, backfillInput);
-    setTitle("");
-    setContent("");
+    setDraft({ title: "", content: "" });
   }
 
   return (
@@ -50,14 +60,18 @@ export function QuickActionMemoEditor({
       <form onSubmit={handleSubmit} className="space-y-2">
         <input
           value={title}
-          onChange={(event) => setTitle(event.target.value)}
+          onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+          onKeyDown={preventComposingSubmit}
+          aria-label="메모 제목"
           className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 dark:border-neutral-800 dark:bg-black dark:text-neutral-100 dark:placeholder:text-neutral-500"
           placeholder="메모 제목"
         />
         <textarea
           value={content}
-          onChange={(event) => setContent(event.target.value)}
+          onChange={(event) => setDraft({ ...draft, content: event.target.value })}
           onKeyDown={handleTextareaSave}
+          enterKeyHint={mobile ? "enter" : undefined}
+          aria-label="메모 내용"
           className="h-20 w-full resize-none rounded-md border border-slate-300 bg-white px-3 py-2 text-sm leading-5 text-slate-900 placeholder:text-slate-400 dark:border-neutral-800 dark:bg-black dark:text-neutral-100 dark:placeholder:text-neutral-500"
           placeholder="메모 내용"
         />

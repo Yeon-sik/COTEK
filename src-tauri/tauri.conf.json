@@ -5,10 +5,10 @@
   "version": "1.0.0",
   "identifier": "com.yeonsik.note",
   "build": {
-    "beforeDevCommand": "npm.cmd run dev",
+    "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "node scripts/prepare-android-deadline.mjs && npm.cmd run build",
-    "frontendDist": "../dist"
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist/web"
   },
   "app": {
     "windows": [
@@ -26,13 +26,12 @@
   },
   "bundle": {
     "active": true,
-    "targets": "nsis",
     "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.icns",
-      "icons/icon.ico"
+      "icons/launcher-v3/32x32.png",
+      "icons/launcher-v3/128x128.png",
+      "icons/launcher-v3/128x128@2x.png",
+      "icons/launcher-v3/icon.icns",
+      "icons/launcher-v3/icon.ico"
     ]
   }
 }

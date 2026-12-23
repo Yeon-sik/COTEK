@@ -1,0 +1,8 @@
+{
+  "build": {
+    "beforeDevCommand": "node scripts/prepare-android-deadline.mjs --android && npm run dev",
+    "beforeBuildCommand": "node scripts/prepare-android-deadline.mjs --android && npm run build",
+    "devUrl": "http://localhost:1421",
+    "frontendDist": "../dist/android"
+  }
+}

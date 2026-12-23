@@ -1,4 +1,4 @@
-import { getPlatformCapabilities } from "../../../lib/platform/capabilities";
+import { getPlatformCapabilities } from "@personal-os/platform/capabilities";
 import { normalizeDbEditorError } from "../../db-editor/model";
 
 export const PROJECT_WORKSPACE_WINDOW_LABEL = "project-workspace";

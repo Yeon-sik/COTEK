@@ -1,8 +1,8 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it } from "vitest";
 import type { WeightRecord } from "../../types";
-import type { SyncStatus } from "../../lib/sync/syncTypes";
-import type { FitnessNutritionSummaryV1 } from "../fitness-summary/fitnessNutritionContract";
+import type { SyncStatus } from "@personal-os/data/sync";
+import type { FitnessNutritionSummaryV1 } from "@personal-os/data/fitness-nutrition";
 import { FitnessPanel } from "./FitnessPanel";
 
 const syncStatus: SyncStatus = {

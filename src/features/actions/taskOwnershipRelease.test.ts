@@ -2,15 +2,24 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Task } from "../../types";
-import { LocalStorageAdapter } from "../../lib/storage/localStorageAdapter";
-import { initializeSyncState, trackLocalChanges } from "../../lib/sync/syncState";
-import { reconcilePull, reconcilePush } from "../../lib/sync/syncReconciliation";
-import { emptyIncomingSnapshot, pushSnapshotChanges } from "../../lib/sync/supabase/deltaPush";
-import type { SnapshotTransport } from "../../lib/sync/supabase/snapshotIo";
-import type { TaskRow } from "../../lib/sync/supabase/rows";
-import { taskFromRow } from "../../lib/sync/supabase/mappers";
-import { makeDevice, makeSnapshot, makeTask } from "../../lib/sync/supabase/testFixtures";
-import { softDeleteTask } from "../tasks/taskService";
+import { LocalStorageAdapter } from "@personal-os/data/storage";
+import {
+  initializeSyncState,
+  trackLocalChanges,
+  reconcilePull,
+  reconcilePush,
+} from "@personal-os/data/sync";
+import {
+  emptyIncomingSnapshot,
+  pushSnapshotChanges,
+  taskFromRow,
+  makeDevice,
+  makeSnapshot,
+  makeTask,
+  type SnapshotTransport,
+  type TaskRow,
+} from "@personal-os/data/testing";
+import { softDeleteTask } from "@personal-os/domain/tasks";
 import { ACTION_IMPORT_EXAMPLE } from "./actionExample";
 import { applyImportedTasks, editAction, parseActionImport, prepareImport, type ImportOutcome } from "./actionImport";
 

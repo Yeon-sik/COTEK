@@ -1,0 +1,29 @@
+{
+  "name": "@personal-os/domain",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "exports": {
+    "./actions": "./src/actions.ts",
+    "./backfill": "./src/backfillMetadata.ts",
+    "./deadlines": "./src/deadlines.ts",
+    "./entities": "./src/types/entities.ts",
+    "./id": "./src/id.ts",
+    "./project-github": "./src/projectGitHubIdentity.ts",
+    "./task-planning": "./src/taskPlanning.ts",
+    "./tasks": "./src/tasks.ts",
+    "./recurrence": "./src/recurrence.ts",
+    "./action-identity": "./src/action-identity.ts",
+    "./action-time": "./src/action-time.ts",
+    "./action-calendar": "./src/action-calendar.ts",
+    "./dates": "./src/dates.ts",
+    "./fitness-input": "./src/fitness-input.ts",
+    "./notes": "./src/notes.ts"
+  },
+  "dependencies": {
+    "@js-temporal/polyfill": "0.5.1"
+  }
+}

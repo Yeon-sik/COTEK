@@ -57,19 +57,19 @@ devices
 원칙:
 
 - Supabase 미설정 local-only mode와 인증되지 않은 정상 상태에서는 로컬 편집을 유지합니다.
-- 현재 시작 순서는 Auth 상태 확인 후 local snapshot을 읽고, 인증 가능한 경우 원격 snapshot과 병합합니다.
-- Auth session 조회 자체가 예외를 던지면 local snapshot load 전 fallback으로 진입하는 데이터 보존 위험이 남아 있으며 [GitHub issue #31](https://github.com/Yeon-sik/Always_Memo/issues/31)에서 별도 수정합니다.
+- 기기 정보를 읽은 뒤 `@personal-os/data/storage`에서 로컬 스냅샷을 복원하고 화면에 반영합니다. 그다음 Auth 상태를 확인하고 인증된 계정의 원격 변경을 병합합니다.
+- 로컬 스냅샷을 읽을 수 없으면 저장을 중단하고 오류를 표시합니다. 복원 이후 인증이나 동기화에 실패하면 로컬 기록을 계속 편집할 수 있습니다.
 - mutation은 UI state에 먼저 반영하고 debounce 후 local save와 remote push를 시도합니다.
 - 모든 syncable entity는 `createdAt`, `updatedAt`, `deletedAt`, `deviceId`와 backfill metadata를 가집니다.
 - 삭제는 tombstone이며 hard delete로 대체하지 않습니다.
-- LWW 규칙과 동일 timestamp tombstone 우선 규칙의 canonical 구현은 `src/lib/sync/merge.ts`입니다.
+- LWW 규칙과 동일 timestamp tombstone 우선 규칙의 canonical 구현은 `packages/data/src/sync/merge.ts`입니다.
 
 ### 3. Supabase client는 facade로 유지한다
 
 기존 import와 `SyncClient` 구현 contract를 보존하면서 내부를 다음 seam으로 분리합니다.
 
 ```text
-src/lib/sync/supabase/
+packages/data/src/sync/supabase/
   rows.ts
   mappers.ts
   snapshotMerge.ts

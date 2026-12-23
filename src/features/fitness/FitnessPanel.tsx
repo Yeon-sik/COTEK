@@ -1,4 +1,4 @@
-import type { FitnessNutritionSummaryV1 } from "../fitness-summary/fitnessNutritionContract";
+import type { FitnessNutritionSummaryV1 } from "@personal-os/data/fitness-nutrition";
 import { FitnessNutritionCard, formatNutritionMetric } from "../fitness-summary/FitnessNutritionCard";
 import { BarChart3, Download, Dumbbell, Salad, Scale } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -7,16 +7,16 @@ import type {
   LegacyWorkoutRecordV1,
   WeightRecord,
 } from "../../types";
-import type { SyncStatus } from "../../lib/sync/syncTypes";
-import { BACKFILL_LABEL } from "../../lib/dataTrust/backfillMetadata";
-import { formatLocalDate, getCurrentMonthRange } from "./fitnessDate";
+import type { SyncStatus } from "@personal-os/data/sync";
+import { BACKFILL_LABEL } from "@personal-os/domain/backfill";
+import { formatLocalDate, getCurrentMonthRange } from "@personal-os/domain/dates";
 import {
   createFitnessExportFileName,
   createFitnessMarkdownExport,
 } from "./export/fitnessMarkdownExport";
 import { downloadMarkdown } from "./export/downloadMarkdown";
 import { FieldLabel, MetricPanel } from "./components/FitnessPanelPrimitives";
-import { formatSharedWorkoutLabels, getVisibleSharedWorkouts, sharedWorkoutDurationSeconds } from "../fitness-summary/sharedWorkoutSummaries";
+import { formatSharedWorkoutLabels, getVisibleSharedWorkouts, sharedWorkoutDurationSeconds } from "@personal-os/data/shared-workouts";
 import { calculateFitnessStats, formatMetric } from "./stats/fitnessStats";
 
 interface FitnessPanelProps {
@@ -60,6 +60,7 @@ export function FitnessPanel({
   const selectedDateWeights = visibleWeights.filter((record) => record.date === selectedDate);
   const currentMonthRange = getCurrentMonthRange();
   const [actionPanel, setActionPanel] = useState<ActionPanel>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [rangeStartDate, setRangeStartDate] = useState(
     currentMonthRange.startDate,
   );
@@ -183,13 +184,17 @@ export function FitnessPanel({
             {actionPanel === "export" ? (
               <button
                 type="button"
-                onClick={() => downloadMarkdown(exportFileName, summaryExport)}
+                onClick={() => {
+                  setExportError(null);
+                  void downloadMarkdown(exportFileName, summaryExport).catch(() => setExportError("Markdown 파일을 내보내지 못했습니다. 다시 시도해 주세요."));
+                }}
                 className="mt-5 inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-teal-700 px-3 text-sm font-semibold text-white transition hover:bg-teal-800"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 파일 저장
               </button>
             ) : null}
+            {exportError && actionPanel === "export" && <p role="alert" className="text-xs text-red-600">{exportError}</p>}
           </div>
 
           {actionPanel === "stats" ? (

@@ -40,13 +40,13 @@ P1은 데이터 의미·보존·중복에 영향을 주는 문제, P2는 범위�
 
 | 영역 | 코드에서 확인한 사실 | 근거 |
 |---|---|---|
-| Task | `text`, `isDone`, `orderIndex`, `dueDate`, `dueTime`, `plannedDate`와 동기화 메타데이터 존재 | [entities.ts](../../src/types/entities.ts) |
+| Task | `text`, `isDone`, `orderIndex`, `dueDate`, `dueTime`, `plannedDate`와 동기화 메타데이터 존재 | [entities.ts](../../packages/domain/src/types/entities.ts) |
 | 쓰기 | Task service에서 생성·수정하며 `updatedAt` 갱신 | [taskService.ts](../../src/features/tasks/taskService.ts) |
-| 로컬 저장 | localStorage snapshot과 명시적인 필드 정규화 사용. 현행 key는 `localsyncmemo:snapshot:v1` | [localStorageAdapter.ts](../../src/lib/storage/localStorageAdapter.ts) |
+| 로컬 저장 | localStorage snapshot과 명시적인 필드 정규화 사용. 현행 key는 `localsyncmemo:snapshot:v1` | [localStorageAdapter.ts](../../packages/data/src/storage/localStorageAdapter.ts) |
 | 달력 집계 | marker는 계획일·마감일, 날짜 상세는 생성일~마감일 범위도 사용 | [recordAggregation.ts](../../src/features/records/recordAggregation.ts) |
 | 기존 화면 | RecordsPanel, RecordCalendar 존재 | [RecordsPanel.tsx](../../src/features/records/RecordsPanel.tsx), [RecordCalendar.tsx](../../src/features/records/RecordCalendar.tsx) |
-| Push | 변경 대기열을 전송하고 서버 확정값 재조회. 일반 행 전송은 `upsert(id)` | [syncState.ts](../../src/lib/sync/syncState.ts), [deltaPush.ts](../../src/lib/sync/supabase/deltaPush.ts) |
-| Pull·Realtime | 증분 source와 구독 대상의 명시적 목록 사용 | [changeFeed.ts](../../src/lib/sync/supabase/changeFeed.ts), [realtime.ts](../../src/lib/sync/supabase/realtime.ts) |
+| Push | 변경 대기열을 전송하고 서버 확정값 재조회. 일반 행 전송은 `upsert(id)` | [syncState.ts](../../packages/data/src/sync/syncState.ts), [deltaPush.ts](../../packages/data/src/sync/supabase/deltaPush.ts) |
+| Pull·Realtime | 증분 source와 구독 대상의 명시적 목록 사용 | [changeFeed.ts](../../packages/data/src/sync/supabase/changeFeed.ts), [realtime.ts](../../packages/data/src/sync/supabase/realtime.ts) |
 | DB | Task 소유자, 날짜, tombstone, 기기 FK 존재 | [schema.sql](../../supabase/schema.sql) |
 | 플랫폼 | Windows Tauri, Web, Android 및 local-only 경로 유지 | [platform-compatibility.md](platform-compatibility.md) |
 | 알림 | JS·Rust 의존성에 notification plugin 없음 | [package.json](../../package.json), [Cargo.toml](../../src-tauri/Cargo.toml) |
@@ -494,7 +494,7 @@ S0는 전체 구현 승인을 다시 받기 위한 절차가 아니라 데이터
 
 설계 검토의 코드 근거는 2절의 로컬 HEAD에서 확인했다. 당시 기존 코드의 TypeScript 검사는 통과했으며, 달력·동기화 테스트 4개 파일은 임시 캐시의 EPERM으로 실행 전에 중단됐다. 아래 표는 그 설계 검토 시점의 이력이며 후속 구현 테스트 결과와 구분한다.
 
-관련 기존 테스트는 [recordAggregation.test.ts](../../src/features/records/recordAggregation.test.ts), [RecordsPanel.test.tsx](../../src/features/records/RecordsPanel.test.tsx), [deltaSync.test.ts](../../src/lib/sync/supabase/deltaSync.test.ts), [changeFeedMigration.test.ts](../../src/lib/sync/supabase/changeFeedMigration.test.ts)다. 새 동작에 맞춘 의미 있는 검증을 추가·수정해야 하며, 기존 테스트 통과만으로 C01~C22를 충족하지 않는다.
+관련 기존 테스트는 [recordAggregation.test.ts](../../src/features/records/recordAggregation.test.ts), [RecordsPanel.test.tsx](../../src/features/records/RecordsPanel.test.tsx), [deltaSync.test.ts](../../packages/data/src/sync/supabase/deltaSync.test.ts), [changeFeedMigration.test.ts](../../packages/data/src/sync/supabase/changeFeedMigration.test.ts)다. 새 동작에 맞춘 의미 있는 검증을 추가·수정해야 하며, 기존 테스트 통과만으로 C01~C22를 충족하지 않는다.
 
 문서 검수는 제목 계층, 필수 계약·예시의 일치, 요구사항 추적, 상대 링크, JSON 구문을 대상으로 한다. 저장소의 Project Intro/Detail 검증과 Notion dry-run은 이 신규 설계의 기능 검증이나 배포가 아니다.
 

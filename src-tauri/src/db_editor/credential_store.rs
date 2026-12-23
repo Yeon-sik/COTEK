@@ -66,8 +66,8 @@ impl CredentialStore {
 struct NativeCredentialBackend;
 
 impl NativeCredentialBackend {
-    fn entry(&self) -> Result<keyring::Entry, DbEditorError> {
-        keyring::Entry::new(CREDENTIAL_SERVICE, CREDENTIAL_USERNAME).map_err(|_| {
+    fn entry(&self) -> Result<crate::credentials::Entry, DbEditorError> {
+        crate::credentials::entry(CREDENTIAL_SERVICE, CREDENTIAL_USERNAME).map_err(|_| {
             DbEditorError::new(
                 DbEditorErrorCode::CredentialStore,
                 "OS Credential Store를 사용할 수 없습니다.",
@@ -80,7 +80,7 @@ impl CredentialBackend for NativeCredentialBackend {
     fn get(&self) -> Result<Option<String>, DbEditorError> {
         match self.entry()?.get_password() {
             Ok(value) => Ok(Some(value)),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(crate::credentials::Error::NoEntry) => Ok(None),
             Err(_) => Err(DbEditorError::new(
                 DbEditorErrorCode::CredentialStore,
                 "OS Credential Store에서 PAT를 읽지 못했습니다.",
@@ -99,7 +99,7 @@ impl CredentialBackend for NativeCredentialBackend {
 
     fn delete(&self) -> Result<(), DbEditorError> {
         match self.entry()?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Ok(()) | Err(crate::credentials::Error::NoEntry) => Ok(()),
             Err(_) => Err(DbEditorError::new(
                 DbEditorErrorCode::CredentialStore,
                 "OS Credential Store에서 PAT를 삭제하지 못했습니다.",

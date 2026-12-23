@@ -6,7 +6,7 @@ import {
   RefreshCw,
   Save,
 } from "lucide-react";
-import type { DesktopQuickCaptureShortcutStatus } from "../../lib/desktop/quickCapture";
+import type { DesktopQuickCaptureShortcutStatus } from "@personal-os/platform/desktop/quickCapture";
 
 interface DesktopIntegrationSettingsSectionProps {
   autostartEnabled: boolean;

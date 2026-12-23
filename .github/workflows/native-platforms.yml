@@ -1,0 +1,165 @@
+name: Native platforms
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'feat/multiplatform-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    # Server 2025 runners can fail to start WebView2's DevTools endpoint (actions/runner-images#14738).
+    runs-on: windows-2022
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Verify the native GitHub reader and DB editor against local providers
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib loopback_provider -- --ignored
+      - run: npm run build:windows -- --no-bundle
+      - name: Ensure WebView2 is available on the runner
+        shell: pwsh
+        run: |
+          $client = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $installed = Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$client", "HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$client" -ErrorAction SilentlyContinue | Where-Object { $_.pv -and ([version]$_.pv -gt [version]'0.0.0.0') }
+          if (!$installed) {
+            $installer = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
+            if ((Get-AuthenticodeSignature $installer).Status -ne 'Valid') { throw "Invalid WebView2 installer signature" }
+            $result = Start-Process $installer -ArgumentList '/silent','/install' -Wait -PassThru -WindowStyle Hidden
+            if ($result.ExitCode) { throw "WebView2 installation failed ($($result.ExitCode))" }
+          }
+      - name: Run the Windows app with isolated local data
+        run: ./scripts/windows-smoke.ps1 -Binary src-tauri/target/release/Yeonsik_Note.exe
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+      - run: npm ci
+      - name: Set up Android
+        run: |
+          echo "NDK_HOME=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)" >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: npm run setup:android -- --ci
+      - run: npm run build:android -- --debug --target x86_64 --apk --ci
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          script: bash scripts/android-smoke.sh
+  ios:
+    runs-on: xcode-27
+    timeout-minutes: 85
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      VITE_SUPABASE_URL: ' '
+      VITE_SUPABASE_ANON_KEY: ' '
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+      - run: npm ci
+      - name: Prepare Xcode project
+        run: |
+          xcodebuild -version
+          [[ "$(xcrun --sdk iphonesimulator --show-sdk-version)" == 27.* ]]
+          command -v xcodegen || brew install xcodegen
+          npm run setup:ios -- --ci
+      - name: Identify the simulator build
+        id: simulator
+        run: |
+          key=$({ xcodebuild -version; xcrun --sdk iphonesimulator --show-sdk-build-version; rustc -V; uname -m; git ls-files -s -- src src-tauri packages public scripts/ios-simulator-archive.sh scripts/prepare-ios-entries.mjs scripts/tauri-target.mjs package.json package-lock.json index.html '*.config.*' 'tsconfig*.json'; } | shasum -a 256 | cut -d' ' -f1)
+          echo "key=ios-simulator-archive-v1-$key" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: archive
+        with:
+          path: ${{ runner.temp }}/ios-archive.app
+          key: ${{ steps.simulator.outputs.key }}
+      - name: Build the iOS 27 app
+        if: steps.archive.outputs.cache-hit != 'true'
+        run: ditto "$(bash scripts/ios-simulator-archive.sh)" "$RUNNER_TEMP/ios-archive.app"
+      - uses: actions/cache/save@v4
+        if: steps.archive.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/ios-archive.app
+          key: ${{ steps.simulator.outputs.key }}
+      - name: Compile the simulator test targets
+        run: |
+          project="$RUNNER_TEMP/ios-test-compile"
+          cp -R scripts/ios-smoke "$project"
+          (cd "$project" && xcodegen generate)
+          for suite in PersonalOSSmoke AppIntentSmoke ProductWebSmoke; do
+            xcodebuild -quiet build-for-testing -project "$project/PersonalOSSmoke.xcodeproj" -scheme "$suite" -destination 'generic/platform=iOS Simulator'
+          done
+      - name: Run the installed iPhone app
+        env:
+          IOS_SMOKE_APP: ${{ runner.temp }}/ios-archive.app
+        run: bash scripts/ios-simulator-smoke.sh
+      - name: Export light and dark iPhone screenshots
+        if: always()
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for result in "$RUNNER_TEMP"/personal-os-smoke.*/result.xcresult; do
+            xcrun xcresulttool export attachments --path "$result" --output-path "$RUNNER_TEMP/ios-attachments"
+            python3 scripts/ios-smoke/export-screens.py "$RUNNER_TEMP/ios-attachments" "$RUNNER_TEMP/ios-screens"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-27-screens
+          path: ${{ runner.temp }}/ios-screens/*.png
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-27-test-results
+          path: |
+            ${{ runner.temp }}/personal-os-smoke.*/*.xcresult
+            ${{ runner.temp }}/personal-os-smoke.*/smoke-results.json
+          retention-days: 7

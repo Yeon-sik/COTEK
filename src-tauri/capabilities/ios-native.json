@@ -1,0 +1,17 @@
+{
+  "identifier": "ios-native",
+  "description": "User-selected documents, share sheet, quick actions and deadline reminders",
+  "platforms": ["iOS"],
+  "windows": ["main"],
+  "permissions": [
+    "personal-mobile:allow-permission",
+    "personal-mobile:allow-request-permission",
+    "personal-mobile:allow-pending",
+    "personal-mobile:allow-schedule",
+    "personal-mobile:allow-cancel",
+    "personal-mobile:allow-pick-vault",
+    "personal-mobile:allow-share-markdown",
+    "personal-mobile:allow-take-quick-capture",
+    "personal-mobile:allow-set-tab-bar"
+  ]
+}

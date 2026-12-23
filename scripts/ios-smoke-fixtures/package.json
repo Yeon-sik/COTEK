@@ -1,0 +1,8 @@
+{
+  "name": "personal-os-ios-network-fixture",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "ws": "8.23.1"
+  }
+}

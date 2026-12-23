@@ -1,33 +1,33 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { StorageAdapter } from "../lib/storage/storageAdapter";
-import { createEmptySnapshot } from "../lib/storage/storageAdapter";
-import { initializeSyncState, type PendingRevision } from "../lib/sync/syncState";
-import type {
-  AuthState,
-  FinanceDailySummary,
-  RealtimeOptions,
-  RealtimeSubscription,
-  SyncClient,
-  SyncContext,
-  SyncResult,
-  SyncStatus,
-} from "../lib/sync/syncTypes";
+import { createEmptySnapshot, type StorageAdapter } from "@personal-os/data/storage";
+import {
+  initializeSyncState,
+  type PendingRevision,
+  type AuthState,
+  type FinanceDailySummary,
+  type RealtimeOptions,
+  type RealtimeSubscription,
+  type SyncClient,
+  type SyncContext,
+  type SyncResult,
+  type SyncStatus,
+} from "@personal-os/data/sync";
 import type {
   Device,
   FitnessSummaryProjectionV2,
   LocalDataSnapshot,
   Note,
 } from "../types";
-import { getOrCreateDevice } from "../lib/device/device";
-import { getAutostartEnabled } from "../lib/desktop/autostart";
-import { makeMealRecord, makeWeightRecord, makeWorkoutRecord } from "../lib/sync/supabase/testFixtures";
+import { getOrCreateDevice } from "@personal-os/platform/device";
+import { getAutostartEnabled } from "@personal-os/platform/desktop/autostart";
+import { makeMealRecord, makeWeightRecord, makeWorkoutRecord } from "@personal-os/data/testing";
 import { useLocalSyncMemo } from "./useLocalSyncMemo";
 
-vi.mock("../lib/device/device", async () => {
-  const actual = await vi.importActual<typeof import("../lib/device/device")>(
-    "../lib/device/device",
+vi.mock("@personal-os/platform/device", async () => {
+  const actual = await vi.importActual<typeof import("@personal-os/platform/device")>(
+    "@personal-os/platform/device",
   );
 
   return {
@@ -36,7 +36,7 @@ vi.mock("../lib/device/device", async () => {
   };
 });
 
-vi.mock("../lib/desktop/autostart", () => ({
+vi.mock("@personal-os/platform/desktop/autostart", () => ({
   getAutostartEnabled: vi.fn(),
   setAutostartEnabled: vi.fn(async (enabled: boolean) => ({
     enabled,
@@ -360,7 +360,32 @@ afterEach(async () => {
 });
 
 describe("useLocalSyncMemo", () => {
-  it("does not overwrite data when the local snapshot cannot be loaded", async () => {
+  it("reports a device storage failure and blocks writes and sync", async () => {
+    vi.mocked(getOrCreateDevice).mockRejectedValueOnce(new Error("device storage unavailable"));
+    const storage: StorageAdapter = {
+      load: vi.fn(async () => createEmptySnapshot()),
+      save: vi.fn(async () => undefined),
+    };
+    const syncClient = new FakeSyncClient();
+
+    const result = await renderHook(storage, syncClient);
+    expect(result.isReady).toBe(false);
+    expect(result.saveState).toBe("error");
+    expect(result.error).toBe("device storage unavailable");
+    await act(async () => {
+      result.addNote();
+      await result.manualSync();
+    });
+    expect(currentHook.notes).toHaveLength(0);
+    expect(syncClient.trace).toEqual([]);
+    expect(storage.load).not.toHaveBeenCalled();
+    expect(storage.save).not.toHaveBeenCalled();
+  });
+
+  it("keeps read errors visible and blocks local writes, sign-in, manual and resumed sync, and finance reads", async () => {
+    const events = new EventTarget();
+    window.addEventListener = events.addEventListener.bind(events);
+    window.removeEventListener = events.removeEventListener.bind(events);
     const storage: StorageAdapter = {
       load: vi.fn(async () => {
         throw new Error("local read failed");
@@ -368,13 +393,29 @@ describe("useLocalSyncMemo", () => {
       save: vi.fn(async () => undefined),
     };
     const syncClient = new FakeSyncClient();
+    const financeRead = vi.spyOn(syncClient, "getFinanceDailySummaries");
 
-    const result = await renderHook(storage, syncClient);
+    await renderHook(storage, syncClient, null);
+    await act(async () => {
+      currentHook.addNote();
+      await expect(currentHook.captureTask("2026-08-01", "blocked")).rejects.toThrow();
+      await expect(currentHook.signIn("user@example.com", "password")).rejects.toThrow("로컬");
+      await expect(currentHook.loadFinanceDailySummaries("2026-08-01", "2026-08-31")).rejects.toThrow("로컬");
+      await currentHook.manualSync();
+      events.dispatchEvent(new Event("blur"));
+      events.dispatchEvent(new Event("focus"));
+      events.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
 
-    expect(result.isReady).toBe(false);
-    expect(result.error).toBe("local read failed");
-    expect(syncClient.trace).not.toContain("auth");
-    expect(syncClient.trace).not.toContain("pull");
+    expect(currentHook.isReady).toBe(false);
+    expect(currentHook.isAuthenticated).toBe(false);
+    expect(currentHook.saveState).toBe("error");
+    expect(currentHook.error).toBe("local read failed");
+    expect(currentHook.notes).toHaveLength(0);
+    expect(syncClient.trace).toEqual([]);
+    expect(financeRead).not.toHaveBeenCalled();
+    expect(storage.load).toHaveBeenCalledTimes(1);
     expect(storage.save).not.toHaveBeenCalled();
   });
 
@@ -869,6 +910,60 @@ describe("useLocalSyncMemo", () => {
     await settleInitialSave();
     expect(syncClient.pushSnapshots.at(-1)?.notes[0].content).toBe("edited during push");
     expect(storage.saved.at(-1)?.syncState?.pending).toEqual([]);
+  });
+
+  it("persists quick notes, tasks and pending revisions before the debounce or an immediate restart", async () => {
+    const storage = new RestartStorage(checkpoint());
+    await renderHook(storage, new FakeSyncClient());
+    await settleInitialSave();
+    await act(async () => {
+      await currentHook.captureMemo("2026-08-01", "quick memo", "new content");
+      await currentHook.captureTask("2026-08-01", "quick task");
+    });
+    const saved = storage.saved.at(-1)!;
+    const note = saved.notes.find(row => row.title === "quick memo")!;
+    const task = saved.tasks.find(row => row.text === "quick task")!;
+    expect(saved.syncState?.pending.map(row => row.id)).toEqual(expect.arrayContaining([note.id, task.id]));
+    await act(async () => { renderer?.unmount(); renderer = null; });
+    await renderHook(storage, new FakeSyncClient());
+    expect(currentHook.notes.filter(row => row.id === note.id)).toHaveLength(1);
+    expect(currentHook.tasks.filter(row => row.id === task.id)).toHaveLength(1);
+  });
+
+  it("resumes once after a background transition and restores pull, heartbeat and live subscriptions", async () => {
+    const events = new EventTarget();
+    window.addEventListener = events.addEventListener.bind(events);
+    window.removeEventListener = events.removeEventListener.bind(events);
+    const trace: string[] = [];
+    const client = new FakeSyncClient(trace);
+    await renderHook(new RestartStorage(checkpoint()), client);
+    await settleInitialSave();
+    trace.length = 0;
+    await act(async () => {
+      events.dispatchEvent(new Event("blur"));
+      events.dispatchEvent(new Event("focus"));
+      events.dispatchEvent(new Event("focus"));
+      events.dispatchEvent(new Event("online"));
+      await flushEffects(40);
+    });
+    expect(trace.filter(step => step === "pull")).toHaveLength(1);
+    expect(trace.indexOf("push")).toBeGreaterThan(trace.indexOf("pull"));
+    expect(trace.filter(step => step === "realtime")).toHaveLength(1);
+    expect(trace.filter(step => step === "heartbeat")).toHaveLength(1);
+    expect(client.realtimeUnsubscribeCount).toBe(1);
+  });
+
+  it("keeps a failed quick capture retryable without publishing a duplicate", async () => {
+    const storage = new RestartStorage(checkpoint());
+    await renderHook(storage, new FakeSyncClient());
+    await settleInitialSave();
+    vi.spyOn(storage, "save").mockRejectedValueOnce(new Error("disk full"));
+    await act(async () => {
+      await expect(currentHook.captureTask("2026-08-01", "try again")).rejects.toThrow("disk full");
+    });
+    expect(currentHook.tasks.some(row => row.text === "try again")).toBe(false);
+    await act(async () => { await currentHook.captureTask("2026-08-01", "try again"); });
+    expect(storage.saved.at(-1)?.tasks.filter(row => row.text === "try again")).toHaveLength(1);
   });
 
   it("durably saves partial acknowledgments on error and retries the remaining revision after restart", async () => {

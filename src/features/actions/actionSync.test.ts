@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { createEmptySnapshot } from "../../lib/storage/storageAdapter";
-import { initializeSyncState, trackLocalChanges } from "../../lib/sync/syncState";
-import { pushSnapshotChanges } from "../../lib/sync/supabase/deltaPush";
-import { reconcilePush } from "../../lib/sync/syncReconciliation";
-import { taskToRow } from "../../lib/sync/supabase/mappers";
-import type { SnapshotTransport } from "../../lib/sync/supabase/snapshotIo";
-import type { TaskRow } from "../../lib/sync/supabase/rows";
-import { makeTask } from "../../lib/sync/supabase/testFixtures";
-import { ACTION_DEFAULTS } from "./actionModel";
+import { createEmptySnapshot } from "@personal-os/data/storage";
+import { initializeSyncState, trackLocalChanges, reconcilePush } from "@personal-os/data/sync";
+import {
+  pushSnapshotChanges,
+  taskToRow,
+  makeTask,
+  type SnapshotTransport,
+  type TaskRow,
+} from "@personal-os/data/testing";
+import { ACTION_DEFAULTS } from "@personal-os/domain/actions";
 
 const device = { id: "device-a", name: "Test", lastSeenAt: "2026-10-18T00:00:00Z", appVersion: "1" };
 const task = makeTask({ ...ACTION_DEFAULTS, sourceNamespace: "test", externalKey: "exam", actionOwnerScope: "owner", kind: "EXAM", eventStartDate: "2027-03-01", origin: "IMPORT", sourceType: "EXTERNAL_NOTICE", verificationStatus: "UNVERIFIED" });

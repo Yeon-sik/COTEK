@@ -4,8 +4,8 @@ import type {
   MealRecord,
   WeightRecord,
 } from "../../types";
-import { formatLocalDate, isWithinDateRange, parseDateInput } from "../fitness/fitnessDate";
-import { formatSharedWorkoutLabels, getVisibleSharedWorkouts, isFitnessSummaryProjectionV2, type SharedWorkoutSummary } from "./sharedWorkoutSummaries";
+import { formatLocalDate, isWithinDateRange, parseDateInput } from "@personal-os/domain/dates";
+import { formatSharedWorkoutLabels, getVisibleSharedWorkouts, isFitnessSummaryProjectionV2, type SharedWorkoutSummary } from "@personal-os/data/shared-workouts";
 
 export interface FitnessSummary {
   todayHasWorkout: boolean;
@@ -17,7 +17,7 @@ export interface FitnessSummary {
   weightDeltaKg: number | null;
   latestMeal: MealRecord | null;
   todayHasMeal: boolean;
-  latestNutritionSummary: import("./fitnessNutritionContract").FitnessNutritionSummaryV1 | null;
+  latestNutritionSummary: import("@personal-os/data/fitness-nutrition").FitnessNutritionSummaryV1 | null;
   connection: FitnessConnectionSummary;
 }
 

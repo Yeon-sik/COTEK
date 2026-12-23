@@ -1,7 +1,8 @@
 import React from "react";
 import ReactDOM, { type Root } from "react-dom/client";
-import { isTauriRuntime } from "./lib/platform/capabilities";
+import { getPlatformCapabilities, isTauriRuntime } from "@personal-os/platform/capabilities";
 import "./index.css";
+import "./ios.css";
 
 function toError(caughtError: unknown): Error {
   if (caughtError instanceof Error) {
@@ -130,6 +131,8 @@ export async function bootstrap(): Promise<void> {
   if (typeof document === "undefined") {
     return;
   }
+
+  if (getPlatformCapabilities().isIOS) document.documentElement.dataset.platform = "ios";
 
   const root = document.getElementById("root");
   if (!root) {

@@ -2,7 +2,7 @@
 
 Personal OS는 Tauri v2, React, TypeScript, Vite, Tailwind CSS와 Supabase로 구성한 로컬 우선 개인 기록 앱입니다. 메모·할 일·운동·식사·체중과 프로젝트·워크스트림 기록을 로컬 snapshot에 저장합니다. Supabase 설정 없이도 로컬에서 사용할 수 있고, 설정과 로그인이 완료되면 지원하는 기록을 같은 계정의 기기 사이에서 동기화합니다.
 
-이 문서의 기능 설명은 공개 `main@e291af7` (2026-09-24)의 소스와 문서를 기준으로 합니다. 파일 존재나 로컬 빌드가 실제 Windows 설치 환경, 실제 Supabase 프로젝트, 다중 기기 또는 배포 상태를 증명하지는 않습니다. 현재 구조 결정과 검증 경계는 [현재 아키텍처 ADR](docs/adr/2026-08-01-current-architecture.md), 배포 전 확인 사항은 [릴리스 준비 문서](docs/RELEASE_READINESS.md)를 확인하세요.
+Windows·Android·iOS 앱은 같은 React 화면과 기록·동기화 코드를 사용합니다. 처음 실행할 때는 [개발과 검증](#개발과-검증)의 대상별 명령을 사용하세요. 설치·배포 전 확인 항목은 [릴리스 준비 문서](docs/RELEASE_READINESS.md)에 있습니다.
 
 ## 현재 기능
 
@@ -39,19 +39,21 @@ Personal OS는 Tauri v2, React, TypeScript, Vite, Tailwind CSS와 Supabase로 �
 
 데스크톱 코드는 저장소에 구현되어 있지만 tray, 전역 단축키, 자동 실행, close-to-hide는 설치된 Windows 바이너리에서 별도 수동 smoke가 필요합니다.
 
+모바일에서는 앱 안의 빠른 입력으로 메모와 할 일을 저장합니다. iPhone에서는 홈 화면의 앱 아이콘을 길게 눌러 **빠른 입력** 또는 **오늘 기록**을 엽니다. iOS 16 이상에서는 두 동작을 단축어 앱의 개인용 자동화에도 추가할 수 있습니다. 앱 전환기로 돌아오면 작업을 이어갈 수 있고, 설정의 **마지막 화면으로 다시 열기**를 켜면 앱을 종료한 뒤에도 마지막 탭과 기록 메뉴가 복원됩니다. iOS가 앱의 백그라운드 실행을 관리하므로 기기 재시동 후에는 앱이나 단축어를 열어 동기화를 재개합니다.
+
 ### 프로젝트·워크스트림·지식 문서
 
 - 프로젝트, 마일스톤, 작업, 아이디어, 이력과 여러 프로젝트를 묶는 워크스트림을 기록합니다.
 - Project Workspace는 이 기록을 편집하고 GitHub 저장소 정보를 읽기 전용으로 연결합니다.
-- Knowledge Vault는 사용자가 선택한 로컬 폴더에 프로젝트·워크스트림·지식 문서의 Markdown projection을 맞춥니다. 파일시스템 동작은 Tauri 환경에서 확인해야 합니다.
-- 설정에서 여는 별도 Supabase DB Editor는 온라인 연결과 PAT를 사용해 접근 가능한 프로젝트·테이블을 조회하고, 기본 키로 지정한 한 행의 변경된 열을 갱신하도록 구현되어 있습니다. 로컬 기록 동기화와 별도 흐름이며 실제 원격 권한은 별도 검증 대상입니다.
+- Windows와 iOS에서 Knowledge Vault는 선택한 폴더에 프로젝트·워크스트림·지식 문서를 Markdown으로 저장합니다. iOS에서는 시스템 파일 선택기를 사용합니다.
+- Windows와 iOS 설정에서 여는 별도 Supabase DB Editor는 온라인 연결과 PAT를 사용해 접근 가능한 프로젝트·테이블을 조회하고, 기본 키로 지정한 한 행의 변경된 열을 갱신합니다. 로컬 기록 동기화와 별도 흐름이며 원격 권한은 해당 프로젝트에서 확인합니다.
 
 ## 기술 스택
 
-- Desktop runtime: Tauri v2, Rust
+- Windows·Android·iOS 런타임은 Tauri v2와 Rust를 사용합니다.
 - UI: React 18, TypeScript, Vite
 - Styling: Tailwind CSS, lucide-react
-- Local persistence: browser `localStorage`를 구현한 `StorageAdapter`
+- 네이티브 앱은 앱 전용 디렉터리의 `snapshot-v2.json`에 기록과 전송 대기열을 함께 저장합니다. 웹 미리보기는 `localStorage`를 사용합니다.
 - Remote sync: Supabase Auth, Postgres, Realtime
 - Test: Vitest, react-test-renderer
 - Windows bundle: NSIS
@@ -91,7 +93,7 @@ src-tauri/src/lib.rs
 
 - `useLocalSyncMemo`의 반환 계약은 `App`과 UI가 의존하는 공개 경계입니다.
 - 모든 도메인 변경은 공통 `commitSnapshot`을 통해 최신 snapshot ref와 React state를 함께 갱신합니다.
-- LWW와 tombstone 병합의 기준 구현은 `src/lib/sync/merge.ts`입니다.
+- LWW와 tombstone 병합의 기준 구현은 `packages/data/src/sync/merge.ts`입니다.
 - Supabase row 변환, snapshot 입출력, Realtime, presence, finance query는 각각 별도 모듈이며 `SupabaseSyncClient`가 facade 역할을 합니다.
 - `RecordsPanel`, `FitnessPanel`, `ChecklistPanel`, `SettingsPanel`은 조립 책임을 유지하고 세부 UI와 상태 로직은 하위 component/hook으로 분리합니다.
 - Rust `lib.rs`의 추가 분리는 Windows native smoke를 수행할 수 있는 변경 단위에서만 진행합니다.
@@ -118,19 +120,15 @@ src/
     quick-capture/
     records/
     tasks/
-  lib/
-    auth/
-    config/
-    dataTrust/
-    desktop/
-    device/
-    platform/
-    storage/
-    sync/
   types/
+packages/
+  domain/src/       # 메모·할 일 타입, 일정 규칙, 감사 필드
+  data/src/         # 스냅샷 형식, 로컬 저장, Supabase 동기화
+  platform/src/     # 네이티브 저장·기기 식별·앱 복귀·알림
 src-tauri/
   capabilities/
   src/lib.rs
+  plugins/          # iOS 시스템 연동
 supabase/
   migrations/
   schema.sql
@@ -140,7 +138,7 @@ docs/
 
 ## 데이터 모델
 
-로컬 저장의 단위는 `LocalDataSnapshot`입니다. 아래는 [현재 타입 정의](src/types/entities.ts)의 필드 묶음입니다.
+세 플랫폼이 저장하는 단위는 `LocalDataSnapshot`입니다. [스냅샷 타입 정의](packages/data/src/snapshot.ts)
 
 ```text
 LocalDataSnapshot
@@ -160,7 +158,7 @@ LocalDataSnapshot
 ## 저장과 동기화 순서
 
 1. runtime 설정과 로컬 device 정보를 읽습니다.
-2. `localStorage` snapshot을 먼저 불러와 화면 상태를 복원합니다. 읽기에 실패하면 원격 작업으로 진행하지 않고 오류를 표시합니다.
+2. 로컬 스냅샷을 먼저 읽어 화면을 복원합니다. 네이티브 앱은 첫 업데이트에서 기존 WebView 스냅샷을 가져옵니다. 이후에는 파일을 디스크에 반영한 뒤 저장 완료를 표시합니다. 읽기 실패 시 오류를 표시합니다.
 3. 그 다음 선택된 sync client에서 Auth 상태를 확인합니다.
 4. Supabase가 설정되지 않았으면 local-only client를 사용합니다. 설정되어도 인증되지 않았으면 원격 작업을 중단하고 로컬 snapshot을 유지합니다.
 5. 인증된 경우 원격 snapshot을 pull하고 로컬 snapshot과 병합합니다.
@@ -245,18 +243,24 @@ CashOS 일별 요약은 이 저장소가 생성하지 않는 외부 계약입니
 
 ## 개발과 검증
 
-의존성 설치:
+저장소 루트에서 `npm ci`를 실행하면 세 앱이 사용하는 React 화면과 공통 패키지가 연결됩니다. 메모·할 일, 반복 규칙과 마감일 계산은 `packages/domain`에서 수정합니다. 저장·동기화와 달력 집계는 `packages/data`, 기기 ID·설정·앱 복귀·알림 어댑터는 `packages/platform`에 있습니다. 시스템 트레이, 키체인, 파일 선택처럼 운영체제 API가 필요한 구현은 `src-tauri`에 있습니다.
 
-```powershell
-npm.cmd install
-```
+| 대상 | 첫 설정 | 개발 실행 | 빌드 | 개발 포트 / 웹 자산 |
+| --- | --- | --- | --- | --- |
+| Windows | `npm run setup:windows` | `npm run dev:windows` | `npm run build:windows` | 1420 / `dist/windows` |
+| Android | `npm run setup:android` | `npm run dev:android` | `npm run build:android` (ARM64 디버그 APK) | 1421 / `dist/android` |
+| iOS | `npm run setup:ios` | `npm run dev:ios` | `npm run build:ios` | 1422 / `dist/ios` |
+| 웹 미리보기 | `npm ci` | `npm run dev` | `npm run build` | 1420 / `dist/web` |
 
-웹 개발 서버와 Tauri 개발 실행:
+Windows 설정 명령은 MSVC와 WebView2 상태를 표시합니다. Android는 JDK, Android SDK·NDK와 대상 ABI의 Rust 타깃을 준비하고 `JAVA_HOME`, `ANDROID_HOME`, `NDK_HOME`을 설정합니다. Android 설정 명령은 Gradle 프로젝트에 알림과 Keystore 초기화를 적용합니다. x86_64 에뮬레이터용 APK는 `npm run build:android -- --debug --target x86_64 --apk`로 만듭니다. [Tauri 개발 환경](https://v2.tauri.app/start/prerequisites/)
 
-```powershell
-npm.cmd run dev
-npm.cmd run tauri:dev
-```
+Mac에서는 Xcode 27, iOS 27 iPhone 시뮬레이터 런타임과 XcodeGen을 설치한 뒤 `npm run setup:ios`, `npm run dev:ios`를 실행합니다. iPhone의 기본 탐색은 UIKit 탭 막대이며 시스템 재질, SF Symbols, 라이트·다크 모드와 글자 크기 설정을 사용합니다.
+
+`bash scripts/ios-simulator-smoke.sh`는 전용 시뮬레이터를 만들어 앱 설치, 재설치 후 데이터 보존, 기록·프로젝트 화면, 시스템 파일 선택·공유, 동기화 흐름을 검사합니다. 동기화 테스트는 시뮬레이터가 연결하는 로컬 HTTPS·WebSocket 서버와 합성 계정을 사용합니다. GitHub Actions의 `Native platforms` 실행에서 XCTest 결과 번들과 홈 화면 캡처를 확인할 수 있습니다. 실제 iPhone에 설치할 때는 Xcode에서 개발 팀과 해당 기기의 서명을 설정합니다.
+
+플랫폼별 포트와 출력 디렉터리는 `src-tauri/tauri.*.conf.json`에서 설정합니다. 세 네이티브 대상은 서로 다른 Vite 캐시를 사용하므로 개발 서버를 동시에 실행할 수 있습니다. 모바일 개발 서버는 Tauri가 전달하는 `TAURI_DEV_HOST`에 바인딩됩니다.
+
+PowerShell이 `npm.ps1` 실행을 제한하는 환경에서는 `npm.cmd`를 사용할 수 있습니다. Windows에서 Android 개발 실행 중 심볼릭 링크 권한 오류가 발생하면 Windows 개발자 모드를 켜거나, `npm run build:android`로 만든 APK를 에뮬레이터에 설치해 실행할 수 있습니다.
 
 변경 전후 기본 검증:
 

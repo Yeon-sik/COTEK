@@ -4,7 +4,7 @@ import type {
   WeightRecord,
   WorkoutType,
 } from "../../types";
-import { formatDurationInput } from "./fitnessInputParsing";
+import { formatDurationInput } from "@personal-os/domain/fitness-input";
 import {
   categoryLabelsFromCodes,
   normalizeCategoryCodes,

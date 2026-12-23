@@ -1,0 +1,8 @@
+{
+  "build": {
+    "frontendDist": "../dist/windows"
+  },
+  "bundle": {
+    "targets": "nsis"
+  }
+}
