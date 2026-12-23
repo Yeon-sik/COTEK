@@ -6,6 +6,10 @@ Personal OS는 Tauri v2, React, TypeScript, Vite, Tailwind CSS와 Supabase로 �
 
 Windows·Android·iOS 앱은 같은 React 화면과 기록·동기화 코드를 사용합니다. 처음 실행할 때는 [개발과 검증](#개발과-검증)의 대상별 명령을 사용하세요. 설치·배포 전 확인 항목은 [릴리스 준비 문서](docs/RELEASE_READINESS.md)에 있습니다.
 
+## 에디션 선택
+
+[COTEK 개인용과 Public의 차이 및 빌드 방법](docs/COTEK_EDITIONS.md)을 먼저 확인하세요. Public은 독립 앱 ID로 로컬 메모·일정·할 일·프로젝트를 관리합니다. 아래의 기존 Supabase 동기화, 개발 도구 및 개인 연결 설명은 개인용에 해당합니다. 두 에디션에서 선택할 수 있는 SOMA 개발 계정은 기존 데이터나 동기화 세션을 자동 이전하지 않습니다.
+
 ## 현재 기능
 
 ### 기록
