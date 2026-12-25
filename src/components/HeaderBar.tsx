@@ -9,6 +9,7 @@ import {
 import { getPlatformCapabilities } from "@personal-os/platform/capabilities";
 import { APP_TAB_LABELS, type AppTab } from "../app/navigation";
 import type { Device } from "../types";
+import { useSoma } from "../features/soma/access";
 import type { SyncStatus } from "@personal-os/data/sync";
 import { getSyncStatusDescription, getSyncStatusLabel } from "./syncStatusPresentation";
 
@@ -68,6 +69,7 @@ export function HeaderBar({
   saveState,
 }: HeaderBarProps) {
   const ios = getPlatformCapabilities().isIOS;
+  const soma = useSoma();
   const DeviceIcon = ios ? Smartphone : Monitor;
   const SyncIcon =
     syncStatus.mode === "offline" || syncStatus.mode === "local-only"
@@ -88,6 +90,8 @@ export function HeaderBar({
           </p>}
         </div>
 
+        {soma && <button type="button" className="ml-auto flex min-h-10 min-w-0 items-center gap-1.5 rounded-lg border border-teal-600/30 px-3 text-xs font-semibold text-teal-800 dark:text-teal-300"
+          onClick={soma.open}><Cloud size={15} aria-hidden /><span className="truncate">{soma.login ? "SOMA · " + soma.login : "SOMA 로그인"}</span></button>}
         {!ios && <span className="shrink-0 text-xs font-medium text-slate-500 dark:text-neutral-400">
           {APP_TAB_LABELS[activeView]}
         </span>}

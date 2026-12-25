@@ -18,6 +18,14 @@ for (const cmd of ["save_local_snapshot", "load_local_snapshot", "load_persisted
   assert(js.includes(cmd), "missing core command " + cmd);
 }
 const main = JSON.parse(read("src-tauri/capabilities/default.json")).permissions;
+for (const method of ["profile", "login", "logout", "sync", "load", "save"]) {
+  const command = "soma_cloud_" + method;
+  assert(main.includes("allow-" + command.replaceAll("_", "-")), "missing cloud command " + method);
+  if (process.env.COTEK_SOMA_PROJECT_REF) assert(js.includes(command), "cloud login not bundled");
+}
+if (process.env.COTEK_SOMA_PROJECT_REF) {
+  assert(!js.includes(process.env.COTEK_SOMA_PROJECT_REF), "project target leaked to WebView");
+}
 for (const cmd of ["soma_login", "soma_profile", "soma_sign_out"]) {
   assert(main.includes("allow-" + cmd.replaceAll("_", "-")), "missing account capability");
   assert.equal(js.includes(cmd), process.env.COTEK_SOMA_LOCAL === "1", "incorrect lab mode");

@@ -1,0 +1,43 @@
+.soma-dialog {
+  @apply m-auto border-0 bg-slate-50 p-0 text-slate-900 dark:bg-black dark:text-neutral-100;
+  position: fixed;
+  inset: 0;
+  width: min(100%, 660px);
+  max-width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-height: 100%;
+  overflow: hidden;
+  z-index: 90;
+  font-size: 0.9375rem;
+}
+.soma-dialog::backdrop { background: rgb(15 23 42 / .58); }
+.soma-frame {
+  @apply flex h-full min-h-0 flex-col;
+  padding: var(--app-safe-top, 0px) var(--app-safe-right, 0px) var(--app-safe-bottom, 0px) var(--app-safe-left, 0px);
+}
+.soma-frame label { @apply min-w-0 text-sm font-medium; }
+.soma-frame label small { @apply font-normal text-slate-600 dark:text-neutral-400; }
+.soma-frame button { @apply transition-colors disabled:cursor-default disabled:opacity-50; }
+.soma-primary, .soma-secondary, .soma-link {
+  @apply inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold;
+}
+.soma-primary { @apply bg-teal-800 text-white hover:bg-teal-900 dark:bg-teal-300 dark:text-teal-950 dark:hover:bg-teal-200; }
+.soma-secondary { @apply border border-slate-200 bg-white hover:bg-slate-100 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800; }
+.soma-link { @apply px-2 text-teal-800 hover:bg-teal-50 dark:text-teal-300 dark:hover:bg-neutral-900; }
+.soma-field {
+  @apply block min-h-11 w-full min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-normal text-slate-950 placeholder:text-slate-400 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100;
+}
+.soma-frame label > .soma-field { margin-top: .375rem; }
+.soma-frame :focus-visible { outline: 2px solid #0d9488; outline-offset: 1px; }
+.soma-notice, .soma-error {
+  @apply rounded-lg px-3 py-2.5 text-sm font-normal leading-relaxed;
+  overflow-wrap: anywhere;
+}
+.soma-notice { @apply bg-teal-50 text-teal-950 dark:bg-teal-950/60 dark:text-teal-100; }
+.soma-error { @apply bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200; }
+.soma-frame details > p { @apply max-h-40 overflow-y-auto; }
+@media (max-width: 370px) {
+  .soma-primary, .soma-secondary, .soma-link { padding-left: .5rem; padding-right: .5rem; }
+  .soma-field { padding-left: .5rem; padding-right: .5rem; }
+}

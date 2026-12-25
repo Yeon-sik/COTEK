@@ -29,6 +29,8 @@ export default defineConfig({
   define: {
     "import.meta.env.COTEK_PUBLIC": JSON.stringify(base.identifier === "com.yeonsik.cotek"),
     "import.meta.env.COTEK_SOMA_LOCAL": JSON.stringify(process.env.COTEK_SOMA_LOCAL === "1"),
+    // The frontend knows availability only. The endpoint is fixed in Rust.
+    "import.meta.env.COTEK_SOMA_CLOUD": JSON.stringify(Boolean(process.env.COTEK_SOMA_PROJECT_REF)),
   },
   cacheDir: `node_modules/.vite/${basename(frontendDist)}`,
   clearScreen: false,

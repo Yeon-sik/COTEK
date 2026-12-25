@@ -10,6 +10,7 @@ import { HeaderBar } from "../components/HeaderBar";
 import { BottomNavigation } from "../components/BottomNavigation";
 import { StatusBanner } from "../components/StatusBanner";
 import { SettingsPanel } from "../components/SettingsPanel";
+import { SomaHost } from "../features/soma/SomaHost";
 import { FitnessPanel } from "../features/fitness/FitnessPanel";
 import { formatLocalDate } from "@personal-os/domain/dates";
 import { MemoPanel } from "../features/notes/MemoPanel";
@@ -38,6 +39,10 @@ const useEditionWorkspace = isPersonal ? useProjectWorkspaceHost : () => ({
 });
 
 export function App() {
+  return <SomaHost><DeviceApp /></SomaHost>;
+}
+
+function DeviceApp() {
   const CaptureIcon = getPlatformCapabilities().isIOS ? SquarePen : Command;
   const memo = useLocalSyncMemo();
   const github = useEditionGitHub();
