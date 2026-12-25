@@ -80,7 +80,10 @@ export function WorkspacePanel({ profile, sync, onLogout }: Props) {
     catch (e) { setError(e instanceof Error ? e.message : "변경을 저장할 수 없습니다."); }
     finally { setSaving(false); }
   }
-  if (editing && !blocked) return <ItemEditor item={editing.item} base={editing.base} sync={sync} onBack={() => setEditing(null)} />;
+  // Keep the editor mounted on a failed write or background session revocation.
+  // Its uncommitted draft only exists in React until the local write succeeds.
+  if (editing) return <ItemEditor item={editing.item} base={editing.base} sync={sync}
+    blocked={blocked ? phase : null} onBack={() => setEditing(null)} />;
   return <>
     <div className="flex shrink-0 items-center justify-between gap-1 border-b border-slate-200 px-3 py-1.5 dark:border-neutral-800">
       <div className="min-w-0 text-xs" role="status">
