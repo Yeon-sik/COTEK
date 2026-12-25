@@ -22,8 +22,8 @@ concurrency:
 
 jobs:
   account-forms:
-    # Standard runner only. This test performs no enrollment, sends no
-    # credentials, and never points the simulation at a real project.
+    # Only synthetic enrolment against an ephemeral loopback fixture.
+    # The job receives no credentials or live project configuration.
     if: github.event.repository.private == false
     runs-on: xcode-27
     timeout-minutes: 65
@@ -58,8 +58,4 @@ jobs:
           fi
           npm ci
           npm run setup:ios -- --ci
-          export IOS_SMOKE_APP
-          IOS_SMOKE_APP=$(bash scripts/ios-simulator-archive.sh)
-          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$IOS_SMOKE_APP/Info.plist")
-          node scripts/verify-edition.mjs ios "$EDITION" "$IOS_SMOKE_APP/$executable"
-          bash scripts/ios-simulator-smoke.sh
+          bash scripts/ios-smoke-fixtures/soma-smoke.sh

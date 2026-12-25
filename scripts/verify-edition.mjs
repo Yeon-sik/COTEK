@@ -37,6 +37,9 @@ for (const term of ["github_config_status", "github_device_flow_start", "github_
 }
 if (nativePath) {
   const native = readFileSync(nativePath);
+  const simulatorFixture = platform === "ios" && process.env.SOMA_SIMULATOR_ONLY === "1"
+    && process.env.COTEK_SOMA_PROJECT_REF === "somaofflinebuildtest" && !!process.env.TAURI_COTEK_SIMULATOR_CA;
+  assert.equal(native.includes("127.0.0.1:17685"), simulatorFixture, "wrong simulator transport");
   for (const command of ["github_device_flow_start", "db_editor_save_pat", "load_runtime_config"]) {
     assert.equal(native.includes(command), !isPublic, "unexpected command in native executable: " + command);
   }

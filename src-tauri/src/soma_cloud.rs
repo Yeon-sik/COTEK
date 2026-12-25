@@ -19,6 +19,11 @@ const OFFLINE: &str = "unavailable";
 const LOCAL: &str = "storage";
 const PROJECT: Option<&str> = option_env!("COTEK_SOMA_PROJECT_REF");
 
+// Compiled out of physical devices, releases, Android and Windows. The reserved
+// test target can only talk to the ephemeral TLS fixture on the simulator host.
+#[cfg(all(target_os = "ios", target_abi = "sim", debug_assertions))]
+const SIMULATOR: &str = "somaofflinebuildtest";
+
 #[derive(Default)]
 pub struct Cloud(Mutex<Option<Session>>);
 
@@ -83,6 +88,12 @@ async fn post(
 ) -> Result<Value, &'static str> {
     let project = PROJECT.ok_or("disabled")?;
     let url = format!("https://{project}.supabase.co/functions/v1/soma-cotek/v1/{route}");
+    #[cfg(all(target_os = "ios", target_abi = "sim", debug_assertions))]
+    let url = if project == SIMULATOR {
+        format!("https://127.0.0.1:17685/functions/v1/soma-cotek/v1/{route}")
+    } else {
+        url
+    };
     let mut request = client.post(url).json(&payload);
     if let Some(secret) = token {
         request = request.bearer_auth(secret);
@@ -110,7 +121,18 @@ impl Session {
         password: String,
         code: Option<String>,
     ) -> Result<Self, &'static str> {
-        let client = Client::builder()
+        let client = Client::builder();
+        #[cfg(all(target_os = "ios", target_abi = "sim", debug_assertions))]
+        let client = if PROJECT == Some(SIMULATOR) {
+            let pem = option_env!("TAURI_COTEK_SIMULATOR_CA").ok_or("disabled")?;
+            let ca = reqwest::Certificate::from_pem(pem.as_bytes()).map_err(|_| "disabled")?;
+            client
+                .tls_built_in_root_certs(false)
+                .add_root_certificate(ca)
+        } else {
+            client
+        };
+        let client = client
             .https_only(true)
             .no_proxy()
             .redirect(Policy::none())

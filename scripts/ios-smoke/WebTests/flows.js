@@ -226,6 +226,69 @@ async function soma() {
   await wait(() => panel.querySelector('[role="alert"]'), "invalid local input");
   await tap("기기 기록", panel);
   await wait(() => !panel.open, "return to local records");
+  await somaWorkspace(panel);
+}
+
+// UI operations against the loopback contract double. No invocation is
+// injected into the WebView and the native store is never touched by XCTest.
+async function somaWorkspace(panel) {
+  const user = "test_iphone_" + runId;
+  const fill = (name, value) => write(() => panel.querySelector('[name="' + name + '"]'), value, name);
+  const choose = label => tap(label, panel);
+  const ready = () => wait(() => panel.querySelector('[role="status"] strong')?.textContent === "동기화 완료", "server acknowledgement");
+  const record = title => [...panel.querySelectorAll("li")].find(li =>
+    [...li.querySelectorAll("span")].some(span => span.textContent === title));
+  await tap("SOMA 로그인");
+  await choose("초대 코드로 계정 만들기");
+  await fill("login", user);
+  await fill("password", "sim-only-" + user);
+  await fill("confirm", "sim-only-" + user);
+  await fill("code", "0".repeat(64));
+  await choose("계정 만들고 로그인");
+  await ready();
+  await wait(() => record("다른 기기의 메모"), "first pull");
+  for (const kind of ["메모", "일정", "할 일"]) {
+    await choose(kind);
+    await choose(kind + " 추가");
+    await fill("title", kind + " 시험");
+    await fill("content", "아이폰 기록");
+    if (kind === "일정") {
+      await fill("day", "2027-03-22");
+      await fill("start", "09:30");
+      await fill("finish", "2027-03-22");
+      await fill("until", "10:45");
+    }
+    await choose("저장");
+    await ready();
+    await wait(() => record(kind + " 시험"), "saved " + kind);
+  }
+  const task = () => record("할 일 시험")?.querySelector('input[type="checkbox"]');
+  await click(task, "task complete");
+  await ready();
+  await wait(() => task()?.checked, "task completion");
+  const signOut = async label => {
+    await choose("계정 관리");
+    await choose(label);
+    await wait(() => panel.querySelector('input[name="login"]'), "signed out");
+  };
+  await signOut("이 기기에서 로그아웃");
+  await fill("login", user);
+  await fill("password", "sim-only-" + user);
+  await choose("로그인");
+  await ready();
+  await click(() => record("메모 시험")?.querySelector("button"), "reopen note");
+  await wait(() => panel.querySelector('[name="content"]')?.value === "아이폰 기록", "restored body");
+  await choose("메모 삭제");
+  await choose("삭제 확인");
+  await ready();
+  await wait(() => !record("메모 시험"), "deleted note");
+  await choose("일정");
+  await wait(() => record("일정 시험")?.querySelector("time")?.textContent === "2027-03-22 09:30 – 10:45", "time range");
+  await choose("할 일");
+  await wait(() => task()?.checked, "restored completion");
+  await signOut("모든 기기에서 로그아웃");
+  await choose("기기 기록");
+  await wait(() => !panel.open, "end fixture");
 }
 
 try {

@@ -26,6 +26,8 @@ shopt -s nullglob
 runs=("$derived"/Build/Products/*.xctestrun)
 [[ ${#runs[@]} -eq 1 ]]
 if [[ ${SOMA_SIMULATOR_ONLY:-0} == 1 ]]; then
+  [[ ${COTEK_SOMA_PROJECT_REF:-} == somaofflinebuildtest && -n ${TAURI_COTEK_SIMULATOR_CA:-} ]]
+  LC_ALL=C grep -aFq '127.0.0.1:17685' "$app/$executable"
   result="$suite/soma-result.xcresult"
   status=0
   xcodebuild test-without-building -xctestrun "${runs[0]}" \

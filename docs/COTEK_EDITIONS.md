@@ -99,6 +99,18 @@ node scripts/verify-edition.mjs ios public
 
 로그인 검증은 시뮬레이터의 루프백에서 개발 서버가 실제로 접근 가능할 때 수행한다. iPhone의 루프백은 iPhone 자체를 가리킨다. 외부 네트워크에 개발용 인증 서버를 공개하지 않는다.
 
+### iOS의 계정 기능 검증
+
+`COTEK SOMA iOS` 워크플로는 두 에디션을 각각 새 iPhone 시뮬레이터에 설치한다. macOS에서 직접 실행할 때는 해당 에디션 폴더에서 `npm ci`와 `npm run setup:ios -- --ci` 후 아래 명령을 사용한다. 개인용은 `EDITION=personal`로 바꾼다.
+
+```bash
+unset COTEK_SOMA_LOCAL
+export EDITION=public SOMA_SIMULATOR_ONLY=1 COTEK_SOMA_PROJECT_REF=somaofflinebuildtest
+bash scripts/ios-smoke-fixtures/soma-smoke.sh
+```
+
+테스트 전용 프로젝트 이름, iOS 시뮬레이터와 디버그 빌드가 모두 일치해야 로컬 HTTPS 서버를 사용한다. 시험마다 생성한 인증서로만 연결한다. 운영 계정과 비밀키는 사용하지 않는다. XCTest에서 실제 앱 화면을 조작하고 네이티브 저장과 세션 명령을 거쳐 가입, 수신, 기록 작성, 완료, 로그아웃, 재로그인, 삭제를 확인한다. 서버 응답은 시험용이므로 실제 Supabase 통신 및 실기기 검증과 구분한다.
+
 ## DB 편집기 허용 프로젝트
 
 관리 PAT는 소유자의 모든 프로젝트에 닿는다. 그래서 개인용 DB 편집기는 빌드할 때 지정한 프로젝트만 연다. 지정하지 않으면 모든 프로젝트를 거부한다.
