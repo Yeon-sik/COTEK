@@ -1,5 +1,6 @@
 use super::error::{DbEditorError, DbEditorErrorCode, SecretString};
 use super::models::DbEditorProject;
+use super::project_allowlist::ProjectAllowlist;
 use serde::Deserialize;
 use serde_json::Value;
 use std::{collections::HashMap, future::Future, pin::Pin, time::Duration};
@@ -161,6 +162,7 @@ impl HttpTransport for ReqwestTransport {
 pub struct ManagementApiAdapter<T> {
     transport: T,
     pat: SecretString,
+    allowed_projects: ProjectAllowlist,
 }
 
 impl<T> ManagementApiAdapter<T>
@@ -171,7 +173,20 @@ where
         Self {
             transport,
             pat: SecretString::new(pat),
+            allowed_projects: ProjectAllowlist::from_build(),
         }
+    }
+
+    #[cfg(test)]
+    pub fn allowing(mut self, project_refs: &str) -> Self {
+        self.allowed_projects = ProjectAllowlist::parse(project_refs);
+        self
+    }
+
+    /// The only place a project path is built. Denied refs fail before any request.
+    fn project_path(&self, project_ref: &str, route: &str) -> Result<String, DbEditorError> {
+        let project_ref = self.allowed_projects.authorize(project_ref)?;
+        Ok(format!("/v1/projects/{project_ref}/{route}"))
     }
 
     pub async fn list_projects(&self) -> Result<Vec<DbEditorProject>, DbEditorError> {
@@ -193,6 +208,7 @@ where
         Ok(projects
             .into_iter()
             .filter_map(ProjectWire::into_project)
+            .filter(|project| self.allowed_projects.contains(&project.project_ref))
             .collect())
     }
 
@@ -202,7 +218,7 @@ where
         query: &str,
         parameters: Vec<Value>,
     ) -> Result<Vec<Value>, DbEditorError> {
-        let project_ref = validate_project_ref(project_ref)?;
+        let path = self.project_path(project_ref, "database/query/read-only")?;
         let body = serde_json::json!({
             "query": query,
             "parameters": parameters,
@@ -210,7 +226,7 @@ where
         let response = self
             .send(HttpRequest {
                 method: HttpMethod::Post,
-                path: format!("/v1/projects/{project_ref}/database/query/read-only"),
+                path,
                 body: Some(body),
                 bearer_token: self.pat.clone(),
             })
@@ -225,7 +241,7 @@ where
         query: &str,
         parameters: Vec<Value>,
     ) -> Result<Vec<Value>, DbEditorError> {
-        let project_ref = validate_project_ref(project_ref)?;
+        let path = self.project_path(project_ref, "database/query")?;
         let body = serde_json::json!({
             "query": query,
             "parameters": parameters,
@@ -234,7 +250,7 @@ where
         let response = self
             .send(HttpRequest {
                 method: HttpMethod::Post,
-                path: format!("/v1/projects/{project_ref}/database/query"),
+                path,
                 body: Some(body),
                 bearer_token: self.pat.clone(),
             })
@@ -497,7 +513,8 @@ mod tests {
             headers: Default::default(),
             body: "[{\"row\":{\"id\":1}}]".to_string(),
         }));
-        let adapter = ManagementApiAdapter::new("sbp_test_secret".to_string(), transport.clone());
+        let adapter = ManagementApiAdapter::new("sbp_test_secret".to_string(), transport.clone())
+            .allowing("project-a");
 
         let rows = adapter
             .run_mutation_query(
@@ -525,5 +542,57 @@ mod tests {
             }))
         );
         assert!(!format!("{request:?}").contains("sbp_test_secret"));
+    }
+    #[tokio::test]
+    async fn denied_projects_never_reach_the_transport() {
+        // An unlisted ref, and a default build that lists nothing.
+        for allowed in ["project-a", ""] {
+            let transport = MockTransport::response(Ok(HttpResponse {
+                status: 201,
+                headers: Default::default(),
+                body: "[]".to_string(),
+            }));
+            let adapter = ManagementApiAdapter::new("sbp_test".to_string(), transport.clone())
+                .allowing(allowed);
+
+            let read = adapter
+                .run_read_only_query("production", "SELECT 1", Vec::new())
+                .await
+                .expect_err("reads must be denied");
+            let write = adapter
+                .run_mutation_query("production", "UPDATE t SET a = 1", Vec::new())
+                .await
+                .expect_err("writes must be denied");
+
+            assert_eq!(read.code, DbEditorErrorCode::ProjectNotAllowed);
+            assert_eq!(write.code, DbEditorErrorCode::ProjectNotAllowed);
+            assert!(transport.request.lock().expect("request lock").is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn project_list_hides_projects_outside_the_allowlist() {
+        let transport = MockTransport::response(Ok(HttpResponse {
+            status: 200,
+            headers: Default::default(),
+            body: r#"[{"ref":"project-a","name":"Test"},{"ref":"production","name":"SOMA"}]"#
+                .to_string(),
+        }));
+        let list = |allowed: &'static str| {
+            let transport = transport.clone();
+            async move {
+                ManagementApiAdapter::new("sbp_test".to_string(), transport)
+                    .allowing(allowed)
+                    .list_projects()
+                    .await
+                    .expect("project list")
+                    .into_iter()
+                    .map(|project| project.project_ref)
+                    .collect::<Vec<_>>()
+            }
+        };
+
+        assert_eq!(list("project-a").await, ["project-a"]);
+        assert!(list("").await.is_empty());
     }
 }

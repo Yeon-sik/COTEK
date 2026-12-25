@@ -4,6 +4,7 @@ mod error;
 mod management_api_adapter;
 mod metadata_adapter;
 mod models;
+mod project_allowlist;
 
 use credential_store::CredentialStore;
 use database_crud_adapter::{DatabaseCrudAdapter, UpdateRowRequest, DEFAULT_PAGE_SIZE};

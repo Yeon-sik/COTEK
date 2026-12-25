@@ -13,10 +13,20 @@ async fn project_metadata_update_and_readback_in_postgres() {
     let mut transport = ReqwestTransport::new().unwrap();
     assert_eq!(transport.origin, MANAGEMENT_API_BASE_URL);
     transport.origin = fixture.origin().into();
-    let api = || ManagementApiAdapter::new("fixture-pat".into(), transport.clone());
+    let api = || {
+        ManagementApiAdapter::new("fixture-pat".into(), transport.clone()).allowing("local-project")
+    };
     let projects = api().list_projects().await.unwrap();
     let project = &projects[0].project_ref;
     assert_eq!(project, "local-project");
+    let denied = ManagementApiAdapter::new("fixture-pat".into(), transport.clone())
+        .allowing("another-project")
+        .run_read_only_query(project, "SELECT 1", Vec::new())
+        .await;
+    assert_eq!(
+        denied.unwrap_err().code,
+        DbEditorErrorCode::ProjectNotAllowed
+    );
     let catalog = MetadataAdapter::new(api());
     assert!(catalog
         .list_schemas(project)

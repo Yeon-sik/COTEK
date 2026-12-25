@@ -9,6 +9,7 @@ export type DbEditorErrorCode =
   | "network"
   | "credentialStore"
   | "invalidIdentifier"
+  | "projectNotAllowed"
   | "blockedSchema"
   | "tableNotFound"
   | "readOnlyTable"

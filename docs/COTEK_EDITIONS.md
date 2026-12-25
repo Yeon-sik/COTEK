@@ -63,6 +63,20 @@ node scripts/verify-edition.mjs ios public
 
 로그인 검증은 시뮬레이터의 루프백에서 개발 서버가 실제로 접근 가능할 때 수행한다. iPhone의 루프백은 iPhone 자체를 가리킨다. 외부 네트워크에 개발용 인증 서버를 공개하지 않는다.
 
+## DB 편집기 허용 프로젝트
+
+관리 PAT는 소유자의 모든 프로젝트에 닿는다. 그래서 개인용 DB 편집기는 빌드할 때 지정한 프로젝트만 연다. 지정하지 않으면 모든 프로젝트를 거부한다.
+
+```powershell
+$env:COTEK_DB_EDITOR_PROJECTS = "테스트-프로젝트-ref"
+npm run build:windows -- --no-bundle
+```
+
+- 여러 개는 쉼표로 구분한다. 와일드카드와 잘못된 값은 무시한다.
+- 목록 밖의 프로젝트는 네이티브 코드가 요청을 보내기 전에 거절하고 목록에도 표시하지 않는다. 화면, 저장된 PAT, 실행 시 환경변수로 목록을 넓힐 수 없다.
+- 실제 사용자 데이터가 있는 상용 프로젝트는 넣지 않는다. 상용 DB 작업은 별도 관리 신원과 승인 경로를 사용한다.
+- 이 제한은 앱의 편집기에만 적용된다. PAT 자체의 권한은 줄지 않으므로 PAT를 다른 도구에 공유하지 않는다.
+
 ## 회귀 검증
 
 - 개인용 소스에서 npm run typecheck와 npm test를 실행한다. Rust는 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib로 확인한다.

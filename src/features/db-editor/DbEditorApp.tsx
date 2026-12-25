@@ -833,7 +833,7 @@ export function DbEditorApp() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <Database className="h-4 w-4 text-teal-700 dark:text-teal-300" aria-hidden="true" />
-                    <h2 className="text-sm font-semibold">접근 가능한 프로젝트</h2>
+                    <h2 className="text-sm font-semibold">이 빌드에서 허용한 프로젝트</h2>
                     {resources.projects.status === "loading" ? (
                       <LoadingLabel label="조회 중" />
                     ) : null}
@@ -853,7 +853,8 @@ export function DbEditorApp() {
                 </div>
                 {resources.projects.status === "ready" && projects.length === 0 ? (
                   <p className="mt-3 text-xs text-slate-500 dark:text-neutral-400">
-                    이 PAT로 접근 가능한 프로젝트가 없습니다.
+                    이 PAT로 열 수 있는 허용 프로젝트가 없습니다. 허용 목록은 앱을
+                    빌드할 때 COTEK_DB_EDITOR_PROJECTS로 지정합니다.
                   </p>
                 ) : (
                   <select
