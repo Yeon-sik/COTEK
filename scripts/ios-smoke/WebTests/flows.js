@@ -208,8 +208,28 @@ async function completeDeadline() {
   await wait(() => !rowFor(notificationTask), "미완료 목록에서 제외");
 }
 
+async function soma() {
+  // Only run in a hosted-capable CI build. A missing entry must fail.
+  await tap("SOMA 로그인");
+  const panel = await wait(() => document.querySelector("dialog.soma-dialog[open]"), "SOMA panel");
+  await wait(() => panel.querySelector('input[name="login"]'), "native signed-out profile");
+  if (panel.querySelector('[role="status"]') || panel.querySelector('input[name="password"]')?.type !== "password") {
+    throw new FlowFailure("native profile or password field");
+  }
+  await tap("초대 코드로 계정 만들기", panel);
+  await wait(() => panel.querySelector('input[name="code"][type="password"]'), "invitation");
+  await tap("이미 계정이 있어요", panel);
+  await wait(() => !panel.querySelector('input[name="code"]'), "sign in");
+  await write(() => panel.querySelector('[name="login"]'), "x", "invalid username");
+  await write(() => panel.querySelector('[name="password"]'), "short", "invalid password");
+  await tap("로그인", panel);
+  await wait(() => panel.querySelector('[role="alert"]'), "invalid local input");
+  await tap("기기 기록", panel);
+  await wait(() => !panel.open, "return to local records");
+}
+
 try {
-  await ({records, planning, overview, projects, notificationTime, createDeadline, completeDeadline})[flow]();
+  await ({soma, records, planning, overview, projects, notificationTime, createDeadline, completeDeadline})[flow]();
   return flow;
 } catch (error) {
   const reason = error instanceof FlowFailure ? error.message : "script error";

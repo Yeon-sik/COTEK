@@ -25,6 +25,13 @@ codesign --verify "$host"
 shopt -s nullglob
 runs=("$derived"/Build/Products/*.xctestrun)
 [[ ${#runs[@]} -eq 1 ]]
+if [[ ${SOMA_SIMULATOR_ONLY:-0} == 1 ]]; then
+  xcodebuild test-without-building -xctestrun "${runs[0]}" \
+    -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
+    -only-testing:ProductWebTests/ProductFlows/testSomaAccountForms \
+    -resultBundlePath "$suite/soma-result.xcresult"
+  exit 0
+fi
 if [[ -f .cotek-public-stage ]]; then
   xcodebuild test-without-building -xctestrun "${runs[0]}" \
     -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
@@ -38,6 +45,7 @@ fi
 status=0
 xcodebuild test-without-building -xctestrun "${runs[0]}" \
   -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
+  -skip-testing:ProductWebTests/ProductFlows/testSomaAccountForms \
   -skip-testing:ProductWebTests/ProductFlows/testAccessibilityDynamicTypeResizesHome \
   -skip-testing:ProductWebTests/ProductFlows/testSystemNotificationRequestsAndTaskCompletion \
   -resultBundlePath "$suite/web-result.xcresult" || status=1

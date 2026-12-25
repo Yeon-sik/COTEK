@@ -76,6 +76,10 @@ xcrun simctl terminate "$device" com.yeonsik.note
 suite=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/personal-os-smoke.XXXXXX")
 cp -R scripts/ios-smoke/. "$suite"
 (cd "$suite" && xcodegen generate)
+if [[ ${SOMA_SIMULATOR_ONLY:-0} == 1 ]]; then
+  bash scripts/ios-smoke/web-tests.sh "$device" "$app" "$suite"
+  exit 0
+fi
 ui_test() {
   xcodebuild test -project "$suite/PersonalOSSmoke.xcodeproj" -scheme PersonalOSSmoke \
     -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO "$@"

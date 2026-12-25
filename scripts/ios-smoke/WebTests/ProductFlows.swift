@@ -55,6 +55,10 @@ final class ProductFlows: XCTestCase {
         return NSError(domain: "PersonalOSWebTests", code: 1, userInfo: [NSLocalizedDescriptionKey: detail])
     }
 
+    func testSomaAccountForms() async throws {
+        try await runFlow("soma")
+    }
+
     func testMemoAndTaskEditsCompletionAndDeletion() async throws { try await runFlow("records") }
     func testTaskPlanningRecurrenceAndReorder() async throws { try await runFlow("planning") }
     func testCalendarHealthAndAppearance() async throws { try await runFlow("overview") }
