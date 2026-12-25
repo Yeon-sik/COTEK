@@ -17,9 +17,10 @@ const receipts = new Map();
 let highest = 1;
 let installation;
 let user;
+let pending;
 let token;
 const seen = new Set();
-const required = ["accounts", "sessions", "pull", "NOTE", "EVENT", "TASK", "done", "delete", "sessions/end", "sessions/revoke-all"];
+const required = ["accounts/request", "wrong-code", "accounts", "sessions", "pull", "NOTE", "EVENT", "TASK", "done", "delete", "sessions/end", "sessions/revoke-all"];
 const prefix = "/functions/v1/soma-cotek/v1/";
 const server = createServer(tls, async (req, res) => {
   function respond(status, data) {
@@ -45,15 +46,27 @@ const server = createServer(tls, async (req, res) => {
     if (!/^[0-9a-f-]{36}$/.test(message.installation) || (installation && message.installation !== installation)) {
       return respond(401, {});
     }
+    if (route === "accounts/request") {
+      if (req.headers.authorization || user || !/^test_iphone_[a-z0-9]{5,16}@example[.]test$/.test(message.email)
+        || Object.keys(message).sort().join() !== "email,installation") return respond(400, {});
+      pending = { email: message.email, installation: message.installation, challenge: randomBytes(32).toString("hex") };
+      seen.add(route);
+      return respond(200, { challenge: pending.challenge, expiresIn: 600 });
+    }
     if (route === "accounts" || route === "sessions") {
-      if (req.headers.authorization || !/^test_iphone_[a-z0-9]{5,16}$/.test(message.login)
-        || message.password !== "sim-only-" + message.login) return respond(401, {});
+      if (req.headers.authorization || message.password !== "sim-only-" + message.email) return respond(401, {});
       if (route === "accounts") {
-        if (user || message.code !== "0".repeat(64)) return respond(401, {});
+        if (user || !pending || pending.email !== message.email || pending.installation !== message.installation
+          || message.challenge !== pending.challenge) return respond(401, {});
+        if (message.code !== "024681") {
+          seen.add("wrong-code");
+          return respond(401, { error: "verification" });
+        }
         installation = message.installation;
-        user = message.login;
+        user = message.email;
+        pending = undefined;
       }
-      if (user !== message.login || token) return respond(401, {});
+      if (user !== message.email || token) return respond(401, {});
       token = randomBytes(32).toString("hex");
       seen.add(route);
       return respond(200, { token, account, expires: new Date(Date.now() + 3600000).toISOString() });

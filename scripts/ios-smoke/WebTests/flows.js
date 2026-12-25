@@ -216,11 +216,11 @@ async function soma() {
   if (panel.querySelector('[role="status"]') || panel.querySelector('input[name="password"]')?.type !== "password") {
     throw new FlowFailure("native profile or password field");
   }
-  await tap("초대 코드로 계정 만들기", panel);
-  await wait(() => panel.querySelector('input[name="code"][type="password"]'), "invitation");
+  await tap("계정 만들기", panel);
+  await wait(() => buttons("인증 코드 받기", panel).length && !panel.querySelector('input[name="password"]'), "email request");
   await tap("이미 계정이 있어요", panel);
   await wait(() => !panel.querySelector('input[name="code"]'), "sign in");
-  await write(() => panel.querySelector('[name="login"]'), "x", "invalid username");
+  await write(() => panel.querySelector('[name="login"]'), "x", "invalid address");
   await write(() => panel.querySelector('[name="password"]'), "short", "invalid password");
   await tap("로그인", panel);
   await wait(() => panel.querySelector('[role="alert"]'), "invalid local input");
@@ -232,19 +232,24 @@ async function soma() {
 // UI operations against the loopback contract double. No invocation is
 // injected into the WebView and the native store is never touched by XCTest.
 async function somaWorkspace(panel) {
-  const user = "test_iphone_" + runId;
+  const user = "test_iphone_" + runId + "@example.test";
   const fill = (name, value) => write(() => panel.querySelector('[name="' + name + '"]'), value, name);
   const choose = label => tap(label, panel);
   const ready = () => wait(() => panel.querySelector('[role="status"] strong')?.textContent === "동기화 완료", "server acknowledgement");
   const record = title => [...panel.querySelectorAll("li")].find(li =>
     [...li.querySelectorAll("span")].some(span => span.textContent === title));
   await tap("SOMA 로그인");
-  await choose("초대 코드로 계정 만들기");
+  await choose("계정 만들기");
   await fill("login", user);
+  await choose("인증 코드 받기");
+  await wait(() => panel.querySelector('input[name="code"]'), "email code");
   await fill("password", "sim-only-" + user);
   await fill("confirm", "sim-only-" + user);
-  await fill("code", "0".repeat(64));
-  await choose("계정 만들고 로그인");
+  await fill("code", "111111");
+  await choose("인증하고 가입");
+  await wait(() => panel.querySelector('[role="alert"]'), "wrong code refused");
+  await fill("code", "024681");
+  await choose("인증하고 가입");
   await ready();
   await wait(() => record("다른 기기의 메모"), "first pull");
   for (const kind of ["메모", "일정", "할 일"]) {

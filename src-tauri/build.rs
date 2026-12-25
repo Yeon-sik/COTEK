@@ -54,6 +54,7 @@ fn main() {
                 "soma_sign_out",
                 "soma_cloud_profile",
                 "soma_cloud_login",
+                "soma_cloud_request_code",
                 "soma_cloud_logout",
                 "soma_cloud_sync",
                 "soma_cloud_load",

@@ -105,7 +105,8 @@ async fn post(
     }
     Err(match status {
         StatusCode::UNAUTHORIZED if token.is_some() => EXPIRED,
-        StatusCode::UNAUTHORIZED if route == "accounts" => "enrollment",
+        StatusCode::UNAUTHORIZED if route == "accounts" => "verification",
+        StatusCode::SERVICE_UNAVAILABLE if route == "accounts/request" => "mail_unavailable",
         StatusCode::UNAUTHORIZED => "credentials",
         StatusCode::CONFLICT => "conflict",
         StatusCode::TOO_MANY_REQUESTS => "slow_down",
@@ -114,37 +115,63 @@ async fn post(
     })
 }
 
+fn http_client() -> Result<Client, &'static str> {
+    let client = Client::builder();
+    #[cfg(all(target_os = "ios", target_abi = "sim", debug_assertions))]
+    let client = if PROJECT == Some(SIMULATOR) {
+        let pem = option_env!("TAURI_COTEK_SIMULATOR_CA").ok_or("disabled")?;
+        let ca = reqwest::Certificate::from_pem(pem.as_bytes()).map_err(|_| "disabled")?;
+        client
+            .tls_built_in_root_certs(false)
+            .add_root_certificate(ca)
+    } else {
+        client
+    };
+    client
+        .https_only(true)
+        .no_proxy()
+        .redirect(Policy::none())
+        .timeout(Duration::from_secs(25))
+        .build()
+        .map_err(|_| OFFLINE)
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EmailChallenge {
+    challenge: String,
+    expires_in: u32,
+}
+
 impl Session {
     async fn login(
         installation: Uuid,
         login: String,
         password: String,
         code: Option<String>,
+        challenge: Option<String>,
     ) -> Result<Self, &'static str> {
-        let client = Client::builder();
-        #[cfg(all(target_os = "ios", target_abi = "sim", debug_assertions))]
-        let client = if PROJECT == Some(SIMULATOR) {
-            let pem = option_env!("TAURI_COTEK_SIMULATOR_CA").ok_or("disabled")?;
-            let ca = reqwest::Certificate::from_pem(pem.as_bytes()).map_err(|_| "disabled")?;
-            client
-                .tls_built_in_root_certs(false)
-                .add_root_certificate(ca)
-        } else {
-            client
-        };
-        let client = client
-            .https_only(true)
-            .no_proxy()
-            .redirect(Policy::none())
-            .timeout(Duration::from_secs(25))
-            .build()
-            .map_err(|_| OFFLINE)?;
-        let mut payload = json!({"installation":installation,"login":login,"password":password});
-        let route = if let Some(invitation) = code {
-            payload["code"] = invitation.into();
-            "accounts"
-        } else {
-            "sessions"
+        let client = http_client()?;
+        let mut payload = json!({"installation":installation,"password":password});
+        let route = match (code, challenge) {
+            (Some(digits), Some(ticket)) if login.contains('@') => {
+                payload["email"] = login.clone().into();
+                payload["code"] = digits.into();
+                payload["challenge"] = ticket.into();
+                "accounts"
+            }
+            (None, None) => {
+                // Keep existing ID-based sessions usable until the owner deletes
+                // the old account. New email addresses never become aliases.
+                let field = if login.contains('@') {
+                    "email"
+                } else {
+                    "login"
+                };
+                payload[field] = login.clone().into();
+                "sessions"
+            }
+            _ => return Err("invalid"),
         };
         let grant: Grant = serde_json::from_value(post(&client, route, payload, None).await?)
             .map_err(|_| OFFLINE)?;
@@ -224,12 +251,42 @@ pub async fn soma_cloud_profile(state: State<'_, Cloud>) -> Result<Option<Profil
 }
 
 #[tauri::command]
+pub async fn soma_cloud_request_code(
+    state: State<'_, Cloud>,
+    app: AppHandle,
+    email: String,
+) -> Result<EmailChallenge, &'static str> {
+    let active = state.0.lock().await;
+    if active.is_some() {
+        return Err("signed_in");
+    }
+    let directory = root(&crate::profile_dir(&app).map_err(|_| LOCAL)?)?;
+    let installation = installation_id(&directory)?;
+    let result = post(
+        &http_client()?,
+        "accounts/request",
+        json!({"installation":installation,"email":email}),
+        None,
+    )
+    .await?;
+    let response: EmailChallenge = serde_json::from_value(result).map_err(|_| OFFLINE)?;
+    if response.challenge.len() != 64
+        || !response.challenge.bytes().all(|b| b.is_ascii_hexdigit())
+        || !(1..=600).contains(&response.expires_in)
+    {
+        return Err(OFFLINE);
+    }
+    Ok(response)
+}
+
+#[tauri::command]
 pub async fn soma_cloud_login(
     state: State<'_, Cloud>,
     app: AppHandle,
     login: String,
     password: String,
     code: Option<String>,
+    challenge: Option<String>,
 ) -> Result<Profile, &'static str> {
     let mut active = state.0.lock().await;
     if active.is_some() {
@@ -237,7 +294,7 @@ pub async fn soma_cloud_login(
     }
     let directory = root(&crate::profile_dir(&app).map_err(|_| LOCAL)?)?;
     let installation = installation_id(&directory)?;
-    let session = Session::login(installation, login, password, code).await?;
+    let session = Session::login(installation, login, password, code, challenge).await?;
     let profile = session.profile.clone();
     *active = Some(session);
     Ok(profile)

@@ -17,7 +17,7 @@ export function SomaAccountSection() {
     <section className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm dark:border-neutral-800">
       <h2 className="font-semibold">{editionName} · SOMA 계정</h2>
       <p className="text-xs leading-5 text-slate-600 dark:text-neutral-400">
-        두 에디션에서 같은 아이디로 로그인하면 SOMA 공간의 메모, 일정, 할 일을 함께 씁니다.
+        두 에디션에서 같은 계정으로 로그인하면 SOMA 공간의 메모, 일정, 할 일을 함께 씁니다.
         기기 기록과 기존 동기화 계정은 그대로 유지됩니다.
       </p>
       <button type="button" className={button} onClick={soma.open}>
