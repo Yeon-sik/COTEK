@@ -26,11 +26,32 @@ shopt -s nullglob
 runs=("$derived"/Build/Products/*.xctestrun)
 [[ ${#runs[@]} -eq 1 ]]
 if [[ ${SOMA_SIMULATOR_ONLY:-0} == 1 ]]; then
+  result="$suite/soma-result.xcresult"
+  status=0
   xcodebuild test-without-building -xctestrun "${runs[0]}" \
     -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
     -only-testing:ProductWebTests/ProductFlows/testSomaAccountForms \
-    -resultBundlePath "$suite/soma-result.xcresult"
-  exit 0
+    -resultBundlePath "$result" || status=$?
+  # New Xcode versions can omit individual test results from stdout. Require
+  # a real, non-skipped XCTest pass and only print the fixture's safe labels.
+  xcrun xcresulttool get test-results summary --path "$result" > "$suite/soma-summary.json"
+  python3 - "$suite/soma-summary.json" <<'PY'
+import json, re, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    report = json.load(stream)
+for failure in report.get("testFailures", []):
+    detail = failure.get("failureText", "")
+    labels = re.search(r"phase=soma (?:step=[^\r\n]{1,80}? reason=(?:script error|timeout|native profile or password field)|WebKit code=\d+)", detail)
+    if labels:
+        print(labels.group())
+    elif "main WKWebView" in detail:
+        print("SOMA main view did not become ready")
+if (report.get("passedTests") != 1 or report.get("failedTests") != 0
+        or report.get("skippedTests", 0) != 0 or report.get("totalTestCount") != 1):
+    sys.exit("SOMA simulator expected one passing account form test")
+print("PASS testSomaAccountForms in the archived application")
+PY
+  exit "$status"
 fi
 if [[ -f .cotek-public-stage ]]; then
   xcodebuild test-without-building -xctestrun "${runs[0]}" \

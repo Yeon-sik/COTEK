@@ -26,7 +26,7 @@ const files = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "-z"
 for (const file of files) {
   if (/(^|\/)\.env|\.pem$|\.p12$|\.jks$|\.keystore$|\.mobileprovision$/.test(file)
       || /^src-tauri\/capabilities\/(db-editor|project-workspace)\.json$/.test(file)
-      || /^src-tauri\/src\/(credentials|db_editor|github|knowledge_vault|project_workspace|provider_fixture)(\/|\.)/.test(file)) continue;
+      || /^src-tauri\/src\/(credentials|db_editor|github|github_loopback_test|knowledge_vault|project_workspace|provider_fixture)(\/|\.)/.test(file)) continue;
   mkdirSync(dirname(join(dir, file)), { recursive: true });
   copyFileSync(join(root, file), join(dir, file));
 }

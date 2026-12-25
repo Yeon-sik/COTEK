@@ -14,6 +14,17 @@ process.env.COTEK_BUILD_IDENTIFIER = JSON.parse(
   readFileSync(join(root, "src-tauri", "tauri.conf.json"), "utf8"),
 ).identifier;
 
+// Xcode and Gradle start a separate Rust compilation. Tauri forwards only
+// selected environment names to that process. This is a public target name,
+// never an API key or a credential. Do not forward the rest of the environment.
+delete process.env.TAURI_COTEK_SOMA_PROJECT_REF;
+if (target !== "windows" && process.env.COTEK_SOMA_PROJECT_REF) {
+  process.env.TAURI_COTEK_SOMA_PROJECT_REF = process.env.COTEK_SOMA_PROJECT_REF;
+}
+if (process.env.COTEK_SOMA_PROJECT_REF && process.env.COTEK_SOMA_LOCAL === "1") {
+  throw new Error("Build local and hosted SOMA separately.");
+}
+
 function run(program, ...args) {
   const result = spawnSync(program, args, { cwd: root, stdio: "inherit" });
   if (result.error) throw result.error;

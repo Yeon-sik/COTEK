@@ -60,6 +60,6 @@ jobs:
           npm run setup:ios -- --ci
           export IOS_SMOKE_APP
           IOS_SMOKE_APP=$(bash scripts/ios-simulator-archive.sh)
-          node scripts/verify-edition.mjs ios "$EDITION"
-          bash scripts/ios-simulator-smoke.sh | tee "$RUNNER_TEMP/soma-ios.log"
-          grep -Ei 'testSomaAccountForms.*passed' "$RUNNER_TEMP/soma-ios.log"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$IOS_SMOKE_APP/Info.plist")
+          node scripts/verify-edition.mjs ios "$EDITION" "$IOS_SMOKE_APP/$executable"
+          bash scripts/ios-simulator-smoke.sh
