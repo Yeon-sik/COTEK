@@ -5996,6 +5996,7 @@ dependencies = [
  "tauri-plugin-personal-mobile",
  "tempfile",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

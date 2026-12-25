@@ -20,6 +20,7 @@ tauri = { version = "~2.12.7", features = ["tray-icon", "image-png"] }
 tauri-plugin-opener = "2.7.1"
 tauri-plugin-dialog = "2.8.2"
 tempfile = "3"
+uuid = { version = "1", features = ["v4", "serde"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync"] }
 tauri-plugin-notification = "=2.3.3"

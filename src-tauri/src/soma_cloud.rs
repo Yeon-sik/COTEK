@@ -1,0 +1,285 @@
+//! Isolated COTEK workspace. The WebView gets a local handle, never a bearer,
+//! provider token, project key, DB URL, or arbitrary HTTP client.
+use crate::snapshot_store::{read_checkpoint, save_checkpoint, Checkpoint};
+use reqwest::{redirect::Policy, Client, StatusCode};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+use tauri::{AppHandle, State};
+use tokio::sync::Mutex;
+use uuid::Uuid;
+
+const EXPIRED: &str = "expired";
+const OFFLINE: &str = "unavailable";
+const LOCAL: &str = "storage";
+const PROJECT: Option<&str> = option_env!("COTEK_SOMA_PROJECT_REF");
+
+#[derive(Default)]
+pub struct Cloud(Mutex<Option<Session>>);
+
+#[derive(Clone, Serialize)]
+pub struct Profile {
+    account: Uuid,
+    login: String,
+    nonce: Uuid,
+    expires: String,
+}
+
+#[derive(Clone)]
+struct Session {
+    profile: Profile,
+    installation: Uuid,
+    token: String,
+    client: Client,
+}
+
+#[derive(Deserialize)]
+struct Grant {
+    account: Uuid,
+    expires: String,
+    token: String,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Operation {
+    Changes { cursor: u64 },
+    Save { command: Value },
+}
+
+fn root(profile: &Path) -> Result<PathBuf, &'static str> {
+    Ok(profile.join("soma-v1").join(PROJECT.ok_or("disabled")?))
+}
+
+// An installation is specific to the native profile and edition, independent
+// of legacy guest IDs and old synchronization credentials.
+fn installation_id(directory: &Path) -> Result<Uuid, &'static str> {
+    let file = directory.join("installation");
+    if !file.exists() {
+        fs::create_dir_all(directory).map_err(|_| LOCAL)?;
+        let mut tmp = tempfile::NamedTempFile::new_in(directory).map_err(|_| LOCAL)?;
+        write!(tmp, "{}", Uuid::new_v4()).map_err(|_| LOCAL)?;
+        tmp.as_file().sync_all().map_err(|_| LOCAL)?;
+        if let Err(error) = tmp.persist_noclobber(&file) {
+            if error.error.kind() != std::io::ErrorKind::AlreadyExists {
+                return Err(LOCAL);
+            }
+        }
+    }
+    let text = fs::read_to_string(file).map_err(|_| LOCAL)?;
+    Uuid::parse_str(text.trim()).map_err(|_| LOCAL)
+}
+
+async fn post(
+    client: &Client,
+    route: &'static str,
+    payload: Value,
+    token: Option<&str>,
+) -> Result<Value, &'static str> {
+    let project = PROJECT.ok_or("disabled")?;
+    let url = format!("https://{project}.supabase.co/functions/v1/soma-cotek/v1/{route}");
+    let mut request = client.post(url).json(&payload);
+    if let Some(secret) = token {
+        request = request.bearer_auth(secret);
+    }
+    let response = request.send().await.map_err(|_| OFFLINE)?;
+    let status = response.status();
+    if status == StatusCode::OK {
+        return response.json::<Value>().await.map_err(|_| OFFLINE);
+    }
+    Err(match status {
+        StatusCode::UNAUTHORIZED if token.is_some() => EXPIRED,
+        StatusCode::UNAUTHORIZED if route == "accounts" => "enrollment",
+        StatusCode::UNAUTHORIZED => "credentials",
+        StatusCode::CONFLICT => "conflict",
+        StatusCode::TOO_MANY_REQUESTS => "slow_down",
+        StatusCode::BAD_REQUEST | StatusCode::PAYLOAD_TOO_LARGE => "invalid",
+        _ => OFFLINE,
+    })
+}
+
+impl Session {
+    async fn login(
+        installation: Uuid,
+        login: String,
+        password: String,
+        code: Option<String>,
+    ) -> Result<Self, &'static str> {
+        let client = Client::builder()
+            .https_only(true)
+            .no_proxy()
+            .redirect(Policy::none())
+            .timeout(Duration::from_secs(25))
+            .build()
+            .map_err(|_| OFFLINE)?;
+        let mut payload = json!({"installation":installation,"login":login,"password":password});
+        let route = if let Some(invitation) = code {
+            payload["code"] = invitation.into();
+            "accounts"
+        } else {
+            "sessions"
+        };
+        let grant: Grant = serde_json::from_value(post(&client, route, payload, None).await?)
+            .map_err(|_| OFFLINE)?;
+        if grant.token.len() != 64 || !grant.token.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(OFFLINE);
+        }
+        Ok(Self {
+            profile: Profile {
+                account: grant.account,
+                login,
+                nonce: Uuid::new_v4(),
+                expires: grant.expires,
+            },
+            installation,
+            token: grant.token,
+            client,
+        })
+    }
+
+    async fn sync(&self, operation: Operation) -> Result<Value, &'static str> {
+        let (route, payload) = match operation {
+            Operation::Changes { cursor } => (
+                "cotek/changes",
+                json!({"installation":self.installation,"cursor":cursor}),
+            ),
+            Operation::Save { command } => (
+                "cotek/save",
+                json!({"installation":self.installation,"command":command}),
+            ),
+        };
+        post(&self.client, route, payload, Some(&self.token)).await
+    }
+
+    async fn end(&self, all: bool) -> Result<(), &'static str> {
+        let route = if all {
+            "sessions/revoke-all"
+        } else {
+            "sessions/end"
+        };
+        match post(
+            &self.client,
+            route,
+            json!({"installation":self.installation}),
+            Some(&self.token),
+        )
+        .await
+        {
+            Ok(_) => Ok(()),
+            Err(EXPIRED) if !all => Ok(()),
+            Err(e) => Err(e),
+        }
+    }
+}
+
+impl Cloud {
+    async fn current(&self, nonce: Uuid) -> Result<Session, &'static str> {
+        self.0
+            .lock()
+            .await
+            .as_ref()
+            .filter(|s| s.profile.nonce == nonce)
+            .cloned()
+            .ok_or(EXPIRED)
+    }
+
+    async fn directory(&self, app: &AppHandle, nonce: Uuid) -> Result<PathBuf, &'static str> {
+        let session = self.current(nonce).await?;
+        let profile = crate::profile_dir(app).map_err(|_| LOCAL)?;
+        Ok(root(&profile)?.join(session.profile.account.to_string()))
+    }
+}
+
+#[tauri::command]
+pub async fn soma_cloud_profile(state: State<'_, Cloud>) -> Result<Option<Profile>, &'static str> {
+    PROJECT.ok_or("disabled")?;
+    Ok(state.0.lock().await.as_ref().map(|s| s.profile.clone()))
+}
+
+#[tauri::command]
+pub async fn soma_cloud_login(
+    state: State<'_, Cloud>,
+    app: AppHandle,
+    login: String,
+    password: String,
+    code: Option<String>,
+) -> Result<Profile, &'static str> {
+    let mut active = state.0.lock().await;
+    if active.is_some() {
+        return Err("signed_in");
+    }
+    let directory = root(&crate::profile_dir(&app).map_err(|_| LOCAL)?)?;
+    let installation = installation_id(&directory)?;
+    let session = Session::login(installation, login, password, code).await?;
+    let profile = session.profile.clone();
+    *active = Some(session);
+    Ok(profile)
+}
+
+#[tauri::command]
+pub async fn soma_cloud_sync(
+    state: State<'_, Cloud>,
+    nonce: Uuid,
+    operation: Operation,
+) -> Result<Value, &'static str> {
+    let session = state.current(nonce).await?;
+    let result = session.sync(operation).await;
+    // A response belonging to a closed or replaced account must be discarded.
+    state.current(nonce).await?;
+    result
+}
+
+#[tauri::command]
+pub async fn soma_cloud_logout(
+    state: State<'_, Cloud>,
+    nonce: Uuid,
+    all: bool,
+) -> Result<(), &'static str> {
+    let session = {
+        let mut active = state.0.lock().await;
+        if active.as_ref().map(|s| s.profile.nonce) != Some(nonce) {
+            return Err(EXPIRED);
+        }
+        active.take().ok_or(EXPIRED)?
+    };
+    session.end(all).await
+}
+
+#[tauri::command]
+pub async fn soma_cloud_load(
+    state: State<'_, Cloud>,
+    app: AppHandle,
+    nonce: Uuid,
+) -> Result<Option<Checkpoint>, &'static str> {
+    let directory = state.directory(&app, nonce).await?;
+    let result = tauri::async_runtime::spawn_blocking(move || read_checkpoint(&directory))
+        .await
+        .map_err(|_| LOCAL)?
+        .map_err(|_| LOCAL)?;
+    state.current(nonce).await?;
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn soma_cloud_save(
+    state: State<'_, Cloud>,
+    app: AppHandle,
+    nonce: Uuid,
+    expected_revision: u64,
+    snapshot: Value,
+) -> Result<u64, &'static str> {
+    let directory = state.directory(&app, nonce).await?;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        save_checkpoint(&directory, expected_revision, snapshot)
+    })
+    .await
+    .map_err(|_| LOCAL)?
+    .map_err(|_| LOCAL)?;
+    state.current(nonce).await?;
+    Ok(result)
+}

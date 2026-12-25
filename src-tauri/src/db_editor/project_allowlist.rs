@@ -25,7 +25,9 @@ impl ProjectAllowlist {
     }
 
     pub fn contains(&self, project_ref: &str) -> bool {
-        self.0.iter().any(|allowed| allowed == project_ref)
+        // Even an accidental allowlist entry must never enable the hosted SOMA backend.
+        Some(project_ref) != option_env!("COTEK_SOMA_PROJECT_REF")
+            && self.0.iter().any(|allowed| allowed == project_ref)
     }
 
     /// Returns the normalized ref so callers build paths only from it.
@@ -47,6 +49,13 @@ impl ProjectAllowlist {
 mod tests {
     use super::ProjectAllowlist;
     use crate::db_editor::error::DbEditorErrorCode;
+
+    #[test]
+    fn hosted_soma_is_excluded_even_if_listed() {
+        if let Some(project) = option_env!("COTEK_SOMA_PROJECT_REF") {
+            assert!(ProjectAllowlist::parse(project).authorize(project).is_err());
+        }
+    }
 
     #[test]
     fn empty_list_denies_every_project() {

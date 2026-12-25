@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,11 @@ import { prepareIOSEntries } from "./prepare-ios-entries.mjs";
 const [target, action, ...options] = process.argv.slice(2);
 const root = fileURLToPath(new URL("../", import.meta.url));
 const cli = createRequire(import.meta.url).resolve("@tauri-apps/cli/tauri.js");
+// Cargo can reuse the same build script across two checkouts with one target directory.
+// Mark the edition as a build input even if tauri.conf.json has an older timestamp.
+process.env.COTEK_BUILD_IDENTIFIER = JSON.parse(
+  readFileSync(join(root, "src-tauri", "tauri.conf.json"), "utf8"),
+).identifier;
 
 function run(program, ...args) {
   const result = spawnSync(program, args, { cwd: root, stdio: "inherit" });

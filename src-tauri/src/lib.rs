@@ -19,6 +19,7 @@ mod project_workspace;
 mod provider_fixture;
 mod snapshot_store;
 mod soma;
+mod soma_cloud;
 
 fn profile_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     // A host that selects an isolated WebView2 profile gets isolated native data too.
@@ -448,13 +449,20 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(deadline_alarm::init())
         .manage(Mutex::new(QuickCaptureShortcutStatus::unsupported()))
-        .manage(soma::Account::default());
+        .manage(soma::Account::default())
+        .manage(soma_cloud::Cloud::default());
 
     #[cfg(cotek_public)]
     let builder = builder.invoke_handler(tauri::generate_handler![
         soma::soma_login,
         soma::soma_profile,
         soma::soma_sign_out,
+        soma_cloud::soma_cloud_profile,
+        soma_cloud::soma_cloud_login,
+        soma_cloud::soma_cloud_logout,
+        soma_cloud::soma_cloud_sync,
+        soma_cloud::soma_cloud_load,
+        soma_cloud::soma_cloud_save,
         snapshot_store::load_local_snapshot,
         snapshot_store::save_local_snapshot,
         deadline_alarm::deadline_exact_alarm_status,
@@ -472,6 +480,12 @@ pub fn run() {
             soma::soma_login,
             soma::soma_profile,
             soma::soma_sign_out,
+            soma_cloud::soma_cloud_profile,
+            soma_cloud::soma_cloud_login,
+            soma_cloud::soma_cloud_logout,
+            soma_cloud::soma_cloud_sync,
+            soma_cloud::soma_cloud_load,
+            soma_cloud::soma_cloud_save,
             load_runtime_config,
             snapshot_store::load_local_snapshot,
             snapshot_store::save_local_snapshot,

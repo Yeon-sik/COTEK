@@ -16,7 +16,7 @@ pub struct Checkpoint {
     snapshot: Value,
 }
 
-fn read_checkpoint(directory: &Path) -> Result<Option<Checkpoint>, String> {
+pub(crate) fn read_checkpoint(directory: &Path) -> Result<Option<Checkpoint>, String> {
     let file = match File::open(directory.join("snapshot-v2.json")) {
         Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -33,7 +33,7 @@ fn read_checkpoint(directory: &Path) -> Result<Option<Checkpoint>, String> {
     Ok(Some(data))
 }
 
-fn save_checkpoint(
+pub(crate) fn save_checkpoint(
     directory: &Path,
     expected_revision: u64,
     snapshot: Value,
