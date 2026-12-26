@@ -45,7 +45,7 @@ describe("SOMA account email verification", () => {
       act(() => screen.root.findByProps({ "aria-label": "계정 관리" }).props.onClick());
       expect(field("email").props.value).toBe("");
       expect(screen.root.findByType("h3").children.join("")).toBe("이메일 미등록");
-      act(() => screen.root.findByProps({ "aria-label": "계정 관리" }).props.onClick());
+      act(() => screen.root.findByProps({ "aria-label": "이전 화면" }).props.onClick());
       const pending = { ...profile, email: "pending@example.test", emailVerified: false };
       act(() => screen.update(<WorkspacePanel {...props} profile={pending} />));
       act(() => screen.root.findByProps({ "aria-label": "계정 관리" }).props.onClick());

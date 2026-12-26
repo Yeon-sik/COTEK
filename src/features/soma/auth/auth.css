@@ -1,0 +1,250 @@
+/* SOMA Auth UI v1.0. Color and type originate in the host's AuthTheme. */
+.soma-auth {
+  --page: var(--auth-light-background);
+  --surface: var(--auth-light-surface);
+  --ink: var(--auth-light-textPrimary);
+  --muted: var(--auth-light-textSecondary);
+  --accent: var(--auth-light-accent);
+  --on-accent: var(--auth-light-accentForeground);
+  --stroke: var(--auth-light-border);
+  --focus: var(--auth-light-focus);
+  --error: var(--auth-light-error);
+  --success: var(--auth-light-success);
+  --rule: color-mix(in srgb, var(--stroke) 32%, var(--surface));
+  --hover: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  --space: 8px;
+  --radius: 10px;
+  --gutter: 24px;
+  min-height: 0;
+  width: 100%;
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  background: var(--surface);
+  color: var(--ink);
+  font: var(--auth-body) 1rem/1.5 var(--auth-font);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  color-scheme: light;
+}
+.dark .soma-auth {
+  color-scheme: dark;
+  --page: var(--auth-dark-background);
+  --surface: var(--auth-dark-surface);
+  --ink: var(--auth-dark-textPrimary);
+  --muted: var(--auth-dark-textSecondary);
+  --accent: var(--auth-dark-accent);
+  --on-accent: var(--auth-dark-accentForeground);
+  --stroke: var(--auth-dark-border);
+  --focus: var(--auth-dark-focus);
+  --error: var(--auth-dark-error);
+  --success: var(--auth-dark-success);
+}
+.soma-dialog.soma-auth-dialog,
+.soma-dialog:has(.soma-auth) {
+  width: 100%;
+  max-width: none;
+  height: min(100dvh, var(--app-viewport-height, 100dvh));
+  margin: 0;
+}
+.soma-dialog:has(.soma-auth) .soma-workspace-header { display: none; }
+.soma-auth ::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.auth-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 480px);
+  min-height: 0;
+  background: var(--surface);
+}
+.auth-bar, .auth-footer, .auth-alternate, .auth-control, .auth-method { display: flex; align-items: center; }
+.auth-bar {
+  flex: none;
+  gap: 14px;
+  min-height: 64px;
+  padding: 8px calc(var(--gutter) - 10px) 8px var(--gutter);
+}
+.auth-brand {
+  font-size: 1.1875rem;
+  font-weight: var(--auth-heading);
+  letter-spacing: .075em;
+  color: var(--accent);
+}
+.auth-product { font-size: .875rem; color: var(--muted); font-weight: 500; }
+.auth-product::before {
+  content: "";
+  display: inline-block;
+  vertical-align: -.15em;
+  height: 1.05em;
+  width: 1px;
+  margin-right: 14px;
+  background: var(--rule);
+}
+.auth-back { margin-left: -12px; margin-right: -8px; }
+.auth-close { margin-left: auto; }
+.auth-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 16px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--stroke) transparent;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.auth-content {
+  flex: none;
+  width: 100%;
+  margin: auto 0;
+  padding: 24px var(--gutter) 32px;
+}
+.auth-heading { margin-bottom: 28px; }
+.soma-auth .auth-heading h1[tabindex="-1"]:focus { outline: none; }
+.auth-heading h1 {
+  font-size: 1.75rem;
+  line-height: 1.32;
+  letter-spacing: -.032em;
+  font-weight: var(--auth-heading);
+  text-wrap: balance;
+  outline: none;
+}
+.auth-heading p, .auth-description, .auth-help p, .auth-session p {
+  color: var(--muted);
+  font-size: .9375rem;
+  line-height: 1.6;
+  margin-top: 8px;
+}
+.auth-heading p { text-wrap: pretty; }
+.soma-auth :is(h2, h3) { font-size: 1rem; font-weight: var(--auth-heading); }
+.auth-description { margin: 6px 0 20px; }
+.auth-help h2:not(:first-child) { margin-top: 24px; }
+.soma-auth button {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space);
+  border-radius: var(--radius);
+  line-height: 1.4;
+  font-size: .9375rem;
+  font-weight: 600;
+  padding: 8px;
+  transition: color .15s ease-out, background-color .15s ease-out;
+}
+.soma-auth svg { width: 18px; height: 18px; flex: none; stroke-width: 1.8; }
+.soma-auth .auth-icon { flex: none; color: var(--muted); }
+.soma-auth .auth-icon svg { width: 20px; height: 20px; }
+.soma-auth button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.soma-auth button:disabled { cursor: default; opacity: .66; }
+.soma-auth .auth-icon:enabled:hover, .soma-auth .auth-quiet:enabled:hover,
+.soma-auth .auth-outline:enabled:hover { background: var(--hover); color: var(--accent); }
+.auth-method {
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--rule);
+  gap: 8px;
+}
+.auth-method button {
+  flex: 1;
+  color: var(--muted);
+  border-radius: 0;
+  padding-inline: 2px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+}
+.auth-method button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+.auth-method button:enabled:hover { background: var(--hover); }
+.auth-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.soma-auth .auth-field label {
+  display: block;
+  font-size: .875rem;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.auth-control {
+  min-height: 48px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius);
+  padding: 0 12px;
+  background: var(--surface);
+}
+.auth-control:has(input[readonly]) { background: var(--page); }
+.auth-control:has([aria-invalid=true]) { border-color: var(--error); }
+.auth-control:focus-within { border-color: var(--focus); outline: 2px solid var(--focus); outline-offset: 2px; }
+.soma-auth .auth-control input {
+  min-width: 0;
+  width: 100%;
+  flex: 1;
+  padding: 10px 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  caret-color: var(--accent);
+  outline: none;
+  box-shadow: none;
+}
+.auth-control input::placeholder { color: var(--muted); opacity: 1; }
+.auth-control input::-ms-reveal { display: none; }
+.auth-control .auth-icon { margin-right: -10px; }
+.auth-control input[name=code]:not(:placeholder-shown) { letter-spacing: .25em; font-variant-numeric: tabular-nums; }
+.auth-timer { color: var(--accent); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.auth-hint, .auth-issue, .auth-feedback { margin-top: 6px; color: var(--muted); font-size: .875rem; }
+.auth-feedback { margin: 0 0 16px; color: var(--success); }
+.auth-form .auth-feedback { margin: 0; }
+.soma-auth .auth-issue { color: var(--error); }
+.soma-auth .auth-submit, .soma-auth .auth-outline {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 6px;
+  padding-inline: 16px;
+  font-size: 1rem;
+}
+.soma-auth .auth-submit { background: var(--accent); color: var(--on-accent); }
+.soma-auth .auth-submit:enabled:hover { background: color-mix(in srgb, var(--accent) 91%, black); }
+.soma-auth .auth-outline { border: 1px solid var(--stroke); }
+.auth-alternate { justify-content: center; margin-top: 12px; flex-wrap: wrap; color: var(--muted); font-size: .875rem; }
+.auth-alternate button, .soma-auth .auth-text { color: var(--accent); text-underline-offset: 4px; }
+.auth-alternate button:enabled:hover, .auth-text:enabled:hover { text-decoration: underline; }
+.auth-footer {
+  border-top: 1px solid var(--rule);
+  margin-top: 24px;
+  padding-top: 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 8px;
+}
+.soma-auth .auth-quiet { font-size: .875rem; color: var(--muted); padding-inline: 0; }
+.auth-footer p { flex-basis: 100%; color: var(--muted); font-size: .8125rem; }
+.auth-verified { color: var(--success); font-size: .9375rem; }
+.auth-verified svg { display: inline-block; vertical-align: -.22em; margin-right: 8px; }
+.auth-verified p { color: var(--ink); margin-top: 6px; }
+.auth-session { display: flex; flex-direction: column; margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.auth-session p { font-size: .875rem; }
+.soma-auth .auth-session .auth-outline { margin: 20px 0 4px; }
+@media (min-width: 480px) {
+  .soma-auth { --gutter: 36px; }
+}
+@media (min-width: 600px) {
+  .soma-auth { align-items: center; background: var(--page); padding: 24px; }
+  .auth-sheet { max-height: 100%; border-radius: 16px; overflow: hidden; }
+  .auth-bar { padding-top: 16px; }
+  .auth-content { padding-bottom: 36px; }
+}
+@media (max-width: 374px) {
+  .soma-auth { --gutter: 20px; }
+}
+@media (max-height: 580px) {
+  .soma-auth { padding-block: 0; }
+  .auth-bar { min-height: 48px; padding-block: 2px; }
+  .auth-content { padding-block: 12px 20px; }
+  .auth-heading { margin-bottom: 16px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .auth-submit svg { animation: auth-spin 1s linear infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .soma-auth button { transition: none; }
+}
+@keyframes auth-spin { to { transform: rotate(360deg); } }

@@ -1,10 +1,12 @@
-import { useMemo, useState, useSyncExternalStore } from "react";
-import { CalendarDays, CheckSquare2, FileText, Plus, RefreshCw, Settings2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { CalendarDays, CheckSquare2, FileText, Plus, RefreshCw, Settings2 } from "lucide-react";
 import type { Item, Kind, Profile, Row, Workspace } from "./model";
 import { blank, key, labels, values, visibleRows } from "./model";
 import type { SyncPhase, WorkspaceSync } from "./sync";
 import { ItemEditor } from "./ItemEditor";
-import { AccountEmail } from "./AccountEmail";
+import { SomaAccount } from "./auth/SomaAccount";
+import { cotekTheme, type AuthTheme } from "./auth/authTheme";
+import * as native from "./native";
 
 const kinds = ["NOTE", "EVENT", "TASK"] as const;
 const icons = { NOTE: FileText, EVENT: CalendarDays, TASK: CheckSquare2 };
@@ -55,13 +57,26 @@ interface Props {
   sync: WorkspaceSync;
   onLogout(all: boolean): Promise<void>;
   onVerified(profile: Profile): void;
+  active?: boolean;
+  theme?: AuthTheme;
+  onClose?(): void;
 }
 
-export function WorkspacePanel({ profile, sync, onLogout, onVerified }: Props) {
+export function WorkspacePanel({ profile, sync, onLogout, onVerified, active = true,
+  theme = cotekTheme, onClose }: Props) {
   const { data, phase, lastSuccess } = useSyncExternalStore(sync.subscribe, sync.snapshot);
   const [kind, setKind] = useState<Kind>("NOTE");
   const [editing, setEditing] = useState<{ item: Item; base: number } | null>(null);
   const [settings, setSettings] = useState(false);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  useEffect(() => {
+    if (!active) setSettings(false);
+    else if (!settings && restoreFocus.current) {
+      restoreFocus.current = false;
+      settingsButton.current?.focus();
+    }
+  }, [active, settings]);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
   const [error, setError] = useState("");
@@ -86,6 +101,15 @@ export function WorkspacePanel({ profile, sync, onLogout, onVerified }: Props) {
   // Its uncommitted draft only exists in React until the local write succeeds.
   if (editing) return <ItemEditor item={editing.item} base={editing.base} sync={sync}
     blocked={blocked ? phase : null} onBack={() => setEditing(null)} />;
+  if (active && (settings || blocked)) {
+    const back = () => { restoreFocus.current = true; setSettings(false); };
+    return <SomaAccount api={native} theme={theme} profile={profile} onLogout={onLogout}
+      onVerified={onVerified} blocked={blocked} onBack={blocked ? undefined : back} onClose={onClose ?? back}>
+      {phase === "storage" && <p className="auth-issue" role="alert">기기 파일을 읽거나 저장할 수 없습니다. 저장 공간과 다른 창을 확인한 뒤 다시 로그인하세요.</p>}
+      {phase === "expired" && <p className="auth-issue" role="alert">세션이 종료됐습니다. 같은 계정으로 다시 로그인하면 대기 중인 편집을 이어서 동기화합니다.</p>}
+      {data.pending.length > 0 && <p>동기화 대기 중인 {data.pending.length}건은 이 기기에 남습니다. 같은 계정으로 다시 로그인하면 전송을 재개합니다.</p>}
+    </SomaAccount>;
+  }
   return <>
     <div className="flex shrink-0 items-center justify-between gap-1 border-b border-slate-200 px-3 py-1.5 dark:border-neutral-800">
       <div className="min-w-0 text-xs" role="status">
@@ -99,23 +123,12 @@ export function WorkspacePanel({ profile, sync, onLogout, onVerified }: Props) {
         <button className="soma-link" disabled={blocked || phase === "syncing" || phase === "loading"} onClick={() => void sync.sync()}>
           <RefreshCw size={15} className={phase === "syncing" ? "animate-spin" : ""} aria-hidden />동기화
         </button>
-        <button className="soma-link" aria-label="계정 관리" aria-expanded={settings}
-          disabled={saving} onClick={() => setSettings(!settings)}>
-          {settings ? <X size={18} /> : <Settings2 size={18} />}
+        <button ref={settingsButton} className="soma-link" aria-label="계정 관리"
+          disabled={saving} onClick={() => setSettings(true)}>
+          <Settings2 size={18} />
         </button>
       </div>
     </div>
-    {(settings || blocked) ? <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-      <h2 className="break-all font-bold">SOMA · {profile.login}</h2>
-      {!blocked && <AccountEmail profile={profile} busy={saving} setBusy={setSaving} onVerified={onVerified} />}
-      {phase === "storage" && <p className="soma-error" role="alert">기기 파일을 읽거나 저장할 수 없습니다. 다른 창과 저장 공간을 확인하고 다시 로그인하세요. 파일은 자동으로 덮어쓰지 않습니다.</p>}
-      {phase === "expired" && <p className="soma-error" role="alert">세션이 종료됐습니다. 이 계정으로 다시 로그인하면 저장 대기 중인 편집을 이어서 동기화합니다.</p>}
-      <p className="soma-notice">SOMA 공간에서 저장한 기록만 같은 계정의 기기와 공유됩니다. 앱을 완전히 종료하거나 세션이 만료되면 다시 로그인해야 합니다.</p>
-      {data.pending.length > 0 && <p className="soma-notice">동기화가 끝나지 않은 {data.pending.length}건은 이 기기에 남습니다. 같은 계정으로 로그인하면 다시 시도합니다.</p>}
-      <p className="text-xs text-slate-600 dark:text-neutral-400">세션 만료 예정 · {new Date(profile.expires).toLocaleString("ko-KR")}</p>
-      <button className="soma-secondary w-full" disabled={saving} onClick={() => void onLogout(false)}>이 기기에서 로그아웃</button>
-      {!blocked && <button className="soma-link w-full" disabled={saving} onClick={() => void onLogout(true)}>모든 기기에서 로그아웃</button>}
-    </div> : <>
       <nav className="grid shrink-0 grid-cols-3 gap-1 px-3 pt-3" aria-label="SOMA 기록 종류">
         {kinds.map(tab => {
           const Icon = icons[tab];
@@ -167,6 +180,5 @@ export function WorkspacePanel({ profile, sync, onLogout, onVerified }: Props) {
           </li>)}
         </ul>
       </div>
-    </>}
   </>;
 }

@@ -91,7 +91,7 @@ export function HeaderBar({
         </div>
 
         {soma && <button type="button" className="ml-auto flex min-h-10 min-w-0 items-center gap-1.5 rounded-lg border border-teal-600/30 px-3 text-xs font-semibold text-teal-800 dark:text-teal-300"
-          onClick={soma.open}><Cloud size={15} aria-hidden /><span className="truncate">{soma.login ? "SOMA · " + soma.login : "SOMA 로그인"}</span></button>}
+          data-soma-open="" onClick={soma.open}><Cloud size={15} aria-hidden /><span className="truncate">{soma.login ? "SOMA · " + soma.login : "SOMA 로그인"}</span></button>}
         {!ios && <span className="shrink-0 text-xs font-medium text-slate-500 dark:text-neutral-400">
           {APP_TAB_LABELS[activeView]}
         </span>}
