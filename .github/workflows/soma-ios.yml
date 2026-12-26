@@ -59,3 +59,21 @@ jobs:
           npm ci
           npm run setup:ios -- --ci
           bash scripts/ios-smoke-fixtures/soma-smoke.sh
+      - name: Export only blank forms and the initial device screen
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          results=("$RUNNER_TEMP"/personal-os-smoke.*/soma-result.xcresult)
+          xcrun xcresulttool export attachments --path "${results[0]}" --output-path "$RUNNER_TEMP/ios-attachments"
+          python3 scripts/ios-smoke/export-screens.py "$RUNNER_TEMP/ios-attachments" "$RUNNER_TEMP/ios-screens"
+          for phase in somaLanding somaEmail somaInvite somaDevice; do
+            test -s "$RUNNER_TEMP/ios-screens/$phase.png"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soma-ios-${{ matrix.edition }}
+          path: ${{ runner.temp }}/ios-screens/soma*.png
+          retention-days: 7
+          if-no-files-found: error

@@ -208,23 +208,54 @@ async function completeDeadline() {
   await wait(() => !rowFor(notificationTask), "미완료 목록에서 제외");
 }
 
-async function soma() {
+async function somaLanding() {
   // Only run in a hosted-capable CI build. A missing entry must fail.
   const panel = await wait(() => document.querySelector("dialog.soma-dialog[open]"), "SOMA panel");
   await wait(() => panel.querySelector('input[name="login"]'), "native signed-out profile");
   if (panel.querySelector('[role="status"]') || panel.querySelector('input[name="password"]')?.type !== "password") {
     throw new FlowFailure("native profile or password field");
   }
+  await wait(() => panel.querySelector('h1')?.textContent === "SOMA 로그인"
+    && buttons("로그인", panel).length && buttons("계정 만들기", panel).length
+    && buttons("아이디 없이 사용", panel).length, "login first");
+  return panel;
+}
+
+async function somaEmail() {
+  const panel = await somaLanding();
   await tap("계정 만들기", panel);
   await wait(() => buttons("인증 코드 받기", panel).length && !panel.querySelector('input[name="password"]'), "email request");
+}
+
+async function somaDevice() {
+  const panel = await wait(() => document.querySelector("dialog.soma-dialog[open]"), "active form");
+  await tap("아이디 없이 사용", panel);
+  await wait(() => !panel.open && document.querySelector("[data-soma-open]")?.getClientRects().length
+    && buttons("SOMA 로그인").length, "signed-out local records");
+}
+
+async function somaInvite() {
+  await somaDevice();
+  await tap("SOMA 로그인");
+  await somaEmail();
+  const panel = document.querySelector("dialog.soma-dialog[open]");
+  await tap("초대 코드로 가입", panel);
+  await wait(() => panel.querySelector('input[name="invite"]')?.type === "password"
+    && panel.querySelector('input[name="email"]')?.required === false
+    && buttons("초대로 가입하기", panel).length, "invite form");
+}
+
+async function soma() {
+  await tap("SOMA 로그인");
+  await somaEmail();
+  const panel = document.querySelector("dialog.soma-dialog[open]");
   await tap("이미 계정이 있어요", panel);
-  await wait(() => !panel.querySelector('input[name="code"]'), "sign in");
+  await somaLanding();
   await write(() => panel.querySelector('[name="login"]'), "x", "invalid address");
   await write(() => panel.querySelector('[name="password"]'), "short", "invalid password");
   await tap("로그인", panel);
   await wait(() => panel.querySelector('[role="alert"]'), "invalid local input");
-  await tap("아이디 없이 사용", panel);
-  await wait(() => !panel.open, "return to local records");
+  await somaDevice();
   await somaWorkspace(panel);
 }
 
@@ -317,7 +348,8 @@ async function somaWorkspace(panel) {
 }
 
 try {
-  await ({soma, records, planning, overview, projects, notificationTime, createDeadline, completeDeadline})[flow]();
+  await ({somaLanding, somaEmail, somaInvite, somaDevice, soma, records, planning, overview,
+    projects, notificationTime, createDeadline, completeDeadline})[flow]();
   return flow;
 } catch (error) {
   const reason = error instanceof FlowFailure ? error.message : "script error";

@@ -56,6 +56,11 @@ cleanup() {
 }
 trap cleanup EXIT
 xcrun simctl bootstatus "$device" -b
+if [[ ${SOMA_SIMULATOR_ONLY:-0} == 1 ]]; then
+  appearance=light
+  if [[ "$EDITION" == personal ]]; then appearance=dark; fi
+  xcrun simctl ui "$device" appearance "$appearance"
+fi
 app=${IOS_SMOKE_APP:-}
 if [[ -z "$app" ]]; then app=$(bash scripts/ios-simulator-archive.sh); fi
 codesign --verify "$app"

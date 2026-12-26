@@ -56,6 +56,24 @@ final class ProductFlows: XCTestCase {
     }
 
     func testSomaAccountForms() async throws {
+        let web = try await productView()
+        let window = try XCTUnwrap(web.window)
+        // Only capture the clean fixture before any test credentials or records exist.
+        for phase in ["somaLanding", "somaEmail", "somaInvite", "somaDevice"] {
+            try await runFlow(phase)
+            try await Task.sleep(nanoseconds: 400_000_000)
+            let empty = try await web.evaluateJavaScript(
+                "Array.from(document.querySelectorAll('dialog.soma-dialog input')).every(input => !input.value)"
+            )
+            guard empty as? Bool == true else { throw flowFailure("phase=soma unexpected input") }
+            let screen = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            let screenshot = XCTAttachment(image: screen)
+            screenshot.name = "iOS 27 " + phase
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+        }
         try await runFlow("soma")
     }
 
