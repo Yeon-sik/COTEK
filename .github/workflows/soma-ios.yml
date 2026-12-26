@@ -75,5 +75,5 @@ jobs:
         with:
           name: soma-ios-${{ matrix.edition }}
           path: ${{ runner.temp }}/ios-screens/soma*.png
-          retention-days: 7
+          retention-days: 1
           if-no-files-found: error
