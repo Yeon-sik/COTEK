@@ -1,0 +1,37 @@
+{
+  "product": "COTEK",
+  "version": "1.0",
+  "spec": "https://github.com/Yeon-sik/SOMA/tree/feee32cba25822f6eebc887e9d50a9be3f448ad4/design/auth",
+  "implementation": [
+    "src/features/soma/auth/SomaAuthScreen.tsx",
+    "src/features/soma/auth/SomaAccount.tsx",
+    "src/features/soma/auth/authTheme.ts",
+    "src/features/soma/SomaHost.tsx",
+    "src/features/soma/native.ts"
+  ],
+  "tests": {
+    "entry": [
+      "src/features/soma/SomaHost.test.tsx"
+    ],
+    "guest": [
+      "src/app/useLocalSyncMemo.test.tsx",
+      "scripts/ios-smoke/WebTests/flows.js"
+    ],
+    "signup": [
+      "src/features/soma/SomaHost.test.tsx",
+      "scripts/ios-smoke/WebTests/flows.js"
+    ],
+    "account": [
+      "src/features/soma/WorkspacePanel.test.tsx",
+      "scripts/ios-smoke/WebTests/flows.js"
+    ],
+    "isolation": [
+      "src/features/soma/sync.test.ts",
+      "scripts/ios-smoke/WebTests/flows.js"
+    ],
+    "accessibility": [
+      "src/features/soma/SomaHost.test.tsx",
+      "scripts/ios-smoke/WebTests/ProductFlows.swift"
+    ]
+  }
+}
