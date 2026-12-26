@@ -1,4 +1,4 @@
-import { isPersonal } from "../app/edition";
+import { isPersonal, somaCloudEnabled } from "../app/edition";
 import { SomaAccountSection } from "./settings/SomaAccountSection";
 import { Settings } from "lucide-react";
 import type { ThemeMode } from "../app/useThemeMode";
@@ -95,7 +95,7 @@ export function SettingsPanel({
         <DeadlineNotificationSettingsSection notifications={deadlineNotifications} />
         <SomaAccountSection />
         {isPersonal && iosNavigation && <KnowledgeVaultSettingsSection vault={knowledgeVault} />}
-        {isPersonal && <SupabaseSettingsSection
+        {isPersonal && !somaCloudEnabled && <SupabaseSettingsSection
           authEmail={authEmail}
           isAuthenticated={isAuthenticated}
           isManualSyncing={isManualSyncing}

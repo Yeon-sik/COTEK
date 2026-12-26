@@ -25,6 +25,12 @@ import { getAutostartEnabled } from "@personal-os/platform/desktop/autostart";
 import { makeMealRecord, makeWeightRecord, makeWorkoutRecord } from "@personal-os/data/testing";
 import { useLocalSyncMemo } from "./useLocalSyncMemo";
 
+const edition = vi.hoisted(() => ({ hosted: false }));
+vi.mock("./edition", async importOriginal => ({
+  ...await importOriginal<typeof import("./edition")>(),
+  get somaCloudEnabled() { return edition.hosted; },
+}));
+
 vi.mock("@personal-os/platform/device", async () => {
   const actual = await vi.importActual<typeof import("@personal-os/platform/device")>(
     "@personal-os/platform/device",
@@ -280,7 +286,7 @@ function Harness({
   userId = "user-a",
 }: {
   storage: StorageAdapter;
-  syncClient: SyncClient;
+  syncClient?: SyncClient;
   userId?: string | null;
 }) {
   currentHook = useLocalSyncMemo(storage, syncClient, userId ?? undefined);
@@ -295,7 +301,7 @@ async function flushEffects(iterations = 8): Promise<void> {
 
 async function renderHook(
   storage: StorageAdapter,
-  syncClient: SyncClient,
+  syncClient?: SyncClient,
   userId: string | null = "user-a",
 ): Promise<HookValue> {
   await act(async () => {
@@ -355,11 +361,73 @@ afterEach(async () => {
     });
   }
   renderer = null;
+  edition.hosted = false;
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
 describe("useLocalSyncMemo", () => {
+  it("keeps a hosted guest local across edits and restart with a prior Personal queue and credentials", async () => {
+    edition.hosted = true;
+    const savedConfig = JSON.stringify({
+      version: 2,
+      config: { supabaseUrl: "https://example.supabase.co", supabaseAnonKey: "test", boundUserId: "user-a" },
+    });
+    const configKey = "localsyncmemo:supabase-config:v2";
+    browserStorage.setItem(configKey, savedConfig);
+    const configReads = vi.spyOn(browserStorage, "getItem");
+    const queued = initializeSyncState({
+      ...createEmptySnapshot(), notes: [createNote("earlier", device.lastSeenAt)],
+    }, { backend: "https://example.supabase.co", userId: "user-a" }, device.id);
+    queued.syncState!.cursor = { epoch: "epoch", revision: "34" };
+    expect(queued.syncState?.pending).toHaveLength(1);
+    const storage = new RestartStorage(queued);
+    await renderHook(storage, undefined, null);
+    expect(currentHook.notes[0].id).toBe("earlier");
+    expect(currentHook.actionSyncState).toBeUndefined();
+    expect(currentHook.isAuthenticated).toBe(false);
+    expect(currentHook.isSupabaseConfigured).toBe(false);
+    expect(currentHook.syncStatus.mode).toBe("local-only");
+    expect(currentHook.authEmail).toBeNull();
+    expect(currentHook.userId).toBe("local-user");
+    await act(async () => { currentHook.addNote(); });
+    await settleInitialSave();
+    await act(async () => {
+      await currentHook.captureTask("2026-08-01", "guest task");
+      await currentHook.manualSync();
+      await expect(currentHook.signIn("other@example.test", "test")).rejects.toThrow("SOMA");
+      await expect(currentHook.saveSupabaseConfig({
+        supabaseUrl: "https://other.example.test", supabaseAnonKey: "test",
+      })).rejects.toThrow("기기");
+      await currentHook.signOut();
+      await vi.advanceTimersByTimeAsync(20000);
+    });
+    expect(storage.saved.at(-1)?.syncState).toEqual(queued.syncState);
+    expect(configReads).not.toHaveBeenCalledWith(configKey);
+    expect(browserStorage.getItem(configKey)).toBe(savedConfig);
+    await act(async () => { renderer?.unmount(); renderer = null; });
+    const oldClient = new FakeSyncClient();
+    oldClient.authState = { userId: "user-a", email: "prior@example.test" };
+    await renderHook(storage, oldClient);
+    await settleInitialSave();
+    expect(currentHook.notes).toHaveLength(2);
+    expect(currentHook.tasks[0].text).toBe("guest task");
+    expect(currentHook.isAuthenticated).toBe(false);
+    expect(oldClient.trace).toEqual([]);
+    expect(storage.saved.at(-1)?.syncState).toEqual(queued.syncState);
+  });
+
+  it("does not enqueue new guest records for upload by an older client", async () => {
+    edition.hosted = true;
+    const storage = new RestartStorage(createEmptySnapshot());
+    await renderHook(storage, undefined, null);
+    await act(async () => { await currentHook.captureMemo("2026-08-01", "guest", "on device"); });
+    const saved = storage.saved.at(-1)!;
+    expect(saved.notes[0].title).toBe("guest");
+    const reopened = initializeSyncState(saved, { backend: "legacy", userId: "old-id" }, device.id);
+    expect(reopened.syncState?.pending).toEqual([]);
+  });
+
   it("reports a device storage failure and blocks writes and sync", async () => {
     vi.mocked(getOrCreateDevice).mockRejectedValueOnce(new Error("device storage unavailable"));
     const storage: StorageAdapter = {

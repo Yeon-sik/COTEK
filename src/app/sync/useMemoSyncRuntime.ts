@@ -1,4 +1,4 @@
-import { isPersonal } from "../edition";
+import { isPersonal, somaCloudEnabled } from "../edition";
 import { onAppResume } from "@personal-os/platform/lifecycle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -39,7 +39,33 @@ import type { Device, LocalDataSnapshot } from "../../types";
 import {
   useSnapshotStore,
   type SnapshotStore,
+  type SnapshotUpdater,
 } from "./useSnapshotStore";
+
+// The SOMA workspace has its own authenticated store. Keep the legacy scope,
+// cursor and pending revisions on disk, outside the guest editor's view.
+function deviceView(snapshot: LocalDataSnapshot): LocalDataSnapshot {
+  return somaCloudEnabled ? { ...snapshot, syncState: undefined } : snapshot;
+}
+
+function applyLocalEdit(
+  current: LocalDataSnapshot,
+  updater: SnapshotUpdater,
+  deviceId: string,
+  track = true,
+): LocalDataSnapshot {
+  const view = deviceView(current);
+  const next = updater(view);
+  if (next === view) return current;
+  if (somaCloudEnabled) {
+    // An absent queue makes older builds enqueue every device-authored row
+    // on first launch. Mark fresh local edits as having no upload intent.
+    return { ...next, syncState: current.syncState ?? {
+      version: 1, scope: null, cursor: null, pending: [], nextRevision: 0,
+    } };
+  }
+  return track ? trackLocalChanges(current, next, deviceId) : next;
+}
 
 const initialSyncStatus: SyncStatus = {
   mode: "local-only",
@@ -82,16 +108,22 @@ export interface MemoSyncRuntime
 
 export function useMemoSyncRuntime(
   storage: StorageAdapter = deviceStorage(),
-  injectedSyncClient?: SyncClient,
-  injectedUserId?: string,
+  suppliedSyncClient?: SyncClient,
+  suppliedUserId?: string,
 ): MemoSyncRuntime {
+  const injectedSyncClient = somaCloudEnabled ? undefined : suppliedSyncClient;
+  const injectedUserId = somaCloudEnabled ? undefined : suppliedUserId;
   const {
     commitSnapshot,
     replaceSnapshot,
     snapshot,
     snapshotRef,
   } = useSnapshotStore();
-  const [runtimeConfig, setRuntimeConfig] = useState<RuntimeConfig | null>(null);
+  // An empty config selects LocalOnlySyncClient even if Personal has an
+  // existing Supabase session. Do not open, rebind or sign out that session.
+  const [runtimeConfig, setRuntimeConfig] = useState<RuntimeConfig | null>(
+    somaCloudEnabled ? emptyRuntimeConfig : null,
+  );
   const [authEmail, setAuthEmail] = useState<string | null>(null);
   const [authenticatedUserId, setAuthenticatedUserId] = useState<string | null>(
     null,
@@ -129,13 +161,14 @@ export function useMemoSyncRuntime(
     () => injectedUserId ?? authenticatedUserId ?? getConfiguredUserId(),
     [authenticatedUserId, injectedUserId],
   );
+  const visibleSnapshot = useMemo(() => deviceView(snapshot), [snapshot]);
   const visibleNotes = useMemo(
     () => getVisibleNotes(snapshot.notes),
     [snapshot.notes],
   );
   const commitLocalSnapshot = useCallback(
     (updater: Parameters<SnapshotStore["commitSnapshot"]>[0]) => {
-      commitSnapshot((current) => trackLocalChanges(current, updater(current), device?.id ?? ""));
+      commitSnapshot((current) => applyLocalEdit(current, updater, device?.id ?? ""));
     },
     [commitSnapshot, device?.id],
   );
@@ -177,11 +210,11 @@ export function useMemoSyncRuntime(
 
   const commitDurably = useCallback(async (updater: Parameters<SnapshotStore["commitSnapshot"]>[0], track = true) => {
     if (!device || !isReady || localLoadFailed) throw new Error("로컬 저장 준비가 완료되지 않았습니다.");
-    await persistRemoteSnapshot(current => track ? trackLocalChanges(current, updater(current), device.id) : updater(current));
+    await persistRemoteSnapshot(current => applyLocalEdit(current, updater, device.id, track));
   }, [device, isReady, localLoadFailed, persistRemoteSnapshot]);
 
   useEffect(() => {
-    if (injectedSyncClient || injectedUserId) {
+    if (runtimeConfig !== null || injectedSyncClient || injectedUserId) {
       return;
     }
 
@@ -200,7 +233,7 @@ export function useMemoSyncRuntime(
     return () => {
       isMounted = false;
     };
-  }, [injectedSyncClient, injectedUserId]);
+  }, [runtimeConfig, injectedSyncClient, injectedUserId]);
 
   useEffect(() => {
     if (!isRuntimeConfigReady) {
@@ -234,10 +267,13 @@ export function useMemoSyncRuntime(
       }
 
       try {
-        const localSnapshot = initializeSyncState({
+        const deviceSnapshot = {
           ...storedSnapshot,
           devices: upsertDevice(storedSnapshot.devices, currentDevice),
-        }, null, currentDevice.id);
+        };
+        const localSnapshot = somaCloudEnabled
+          ? deviceSnapshot
+          : initializeSyncState(deviceSnapshot, null, currentDevice.id);
         setLocalLoadFailed(false);
         replaceSnapshot(localSnapshot);
         setDevice(currentDevice);
@@ -245,6 +281,12 @@ export function useMemoSyncRuntime(
         setSelectedNoteId(getVisibleNotes(localSnapshot.notes)[0]?.id ?? null);
         setIsReady(true);
         setSaveState("saved");
+
+        if (somaCloudEnabled) {
+          setSyncStatus(syncClient.getStatus());
+          setIsHydrating(false);
+          return;
+        }
 
         const authState = await syncClient.getAuthState();
         if (!isMounted) return;
@@ -374,6 +416,7 @@ export function useMemoSyncRuntime(
 
   useEffect(() => {
     if (
+      somaCloudEnabled ||
       !isReady ||
       isHydrating ||
       localLoadFailed ||
@@ -447,9 +490,8 @@ export function useMemoSyncRuntime(
     const saveTimer = window.setTimeout(() => {
       persistCurrentSnapshot()
         .then(async () => {
-          if (isHydrating) {
-            // Persist edits made while the remote hydration request is still
-            // running, but defer the remote write until pull/merge finishes.
+          if (isHydrating || somaCloudEnabled) {
+            // Only legacy clients may upload, and only after their initial pull.
             setSaveState("saved");
             return;
           }
@@ -529,6 +571,7 @@ export function useMemoSyncRuntime(
 
   useEffect(() => {
     if (
+      somaCloudEnabled ||
       !isReady ||
       isHydrating ||
       localLoadFailed ||
@@ -591,7 +634,7 @@ export function useMemoSyncRuntime(
   }, [selectedNoteId, visibleNotes]);
 
   const manualSync = useCallback(async () => {
-    if (localLoadFailed || !device) {
+    if (somaCloudEnabled || localLoadFailed || !device) {
       return;
     }
 
@@ -678,7 +721,7 @@ export function useMemoSyncRuntime(
   ]);
 
   useEffect(() => {
-    if (!isReady || isHydrating || localLoadFailed || !device) {
+    if (somaCloudEnabled || !isReady || isHydrating || localLoadFailed || !device) {
       return;
     }
 
@@ -701,6 +744,7 @@ export function useMemoSyncRuntime(
 
   const saveSupabaseConfig = useCallback(
     async (config: SupabaseConfigInput) => {
+      if (somaCloudEnabled) throw new Error("기기 기록은 이 기기에만 저장됩니다.");
       try {
         if (!isPersonal) throw new Error("Public에서는 개인 서버를 설정할 수 없습니다.");
         if (isManagedSupabaseConfig(activeRuntimeConfig)) {
@@ -734,6 +778,7 @@ export function useMemoSyncRuntime(
 
   const signIn = useCallback(
     async (email: string, password: string) => {
+      if (somaCloudEnabled) throw new Error("계정 동기화는 SOMA 로그인을 이용하세요.");
       if (localLoadFailed) throw new Error("로컬 데이터를 읽지 못해 로그인할 수 없습니다.");
       const authState = await syncClient.signIn(email, password);
       if (!authState.userId) {
@@ -763,6 +808,7 @@ export function useMemoSyncRuntime(
   );
 
   const signOut = useCallback(async () => {
+    if (somaCloudEnabled) return;
     await syncClient.signOut();
     setAuthenticatedUserId(null);
     setAuthEmail(null);
@@ -811,7 +857,7 @@ export function useMemoSyncRuntime(
     setSelectedNoteId,
     signIn,
     signOut,
-    snapshot,
+    snapshot: visibleSnapshot,
     supabaseConfig: activeRuntimeConfig,
     syncStatus,
     userId,
