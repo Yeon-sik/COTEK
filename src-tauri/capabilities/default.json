@@ -18,6 +18,7 @@
     "allow-soma-profile",
     "allow-soma-sign-out",
     "allow-soma-cloud-profile",
+    "allow-soma-cloud-options",
     "allow-soma-cloud-login",
     "allow-soma-cloud-request-code",
     "allow-soma-cloud-invite",

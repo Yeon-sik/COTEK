@@ -7,6 +7,7 @@ import * as native from "./native";
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => true }));
 vi.mock("./native", () => ({
   profile: vi.fn(async () => null),
+  options: vi.fn(),
   requestCode: vi.fn(),
   invite: vi.fn(),
   login: vi.fn(),
@@ -44,6 +45,7 @@ describe("SOMA registration", () => {
   beforeEach(async () => {
     vi.resetAllMocks();
     vi.mocked(native.profile).mockResolvedValue(null);
+    vi.mocked(native.options).mockResolvedValue({ invite: true, email: true });
     await act(async () => { renderer = create(<ConnectedHost><Entry /></ConnectedHost>); });
     expect(renderer.root.findByType("h1").children.join("")).toBe("SOMA 로그인");
   });
@@ -64,6 +66,37 @@ describe("SOMA registration", () => {
     click("SOMA 로그인");
     expect(input("login").props.value).toBe("");
     expect(input("password").props.autoComplete).toBe("current-password");
+  });
+
+  async function reopen() {
+    click("아이디 없이 사용");
+    await act(async () => { click("SOMA 로그인"); });
+    click("계정 만들기");
+  }
+  const methods = () => renderer.root.findAllByProps({ "aria-label": "가입 방식" });
+
+  it.each([
+    ["the server offers invitations only", () => Promise.resolve({ invite: true, email: false })],
+    ["an older server has no such route", () => Promise.reject("unavailable")],
+    ["nothing is offered", () => Promise.resolve({ invite: false, email: false })],
+  ])("asks for an invitation, never open signup, when %s", async (_, reply) => {
+    vi.mocked(native.options).mockImplementation(reply);
+    await reopen();
+    expect(input("invite").props.autoComplete).toBe("off");
+    expect(input("email").props.required).toBeFalsy();
+    expect(methods()).toHaveLength(0);
+    expect(native.requestCode).not.toHaveBeenCalled();
+  });
+
+  it("opens email signup alone after launch and explains a method closed meanwhile", async () => {
+    vi.mocked(native.options).mockResolvedValue({ invite: false, email: true });
+    await reopen();
+    expect(renderer.root.findAllByProps({ name: "invite" })).toHaveLength(0);
+    expect(methods()).toHaveLength(0);
+    address(email);
+    vi.mocked(native.requestCode).mockRejectedValueOnce("signup_closed");
+    await submit();
+    expect(renderer.root.findByProps({ role: "alert" }).children.join("")).toContain("로그인하세요");
   });
 
   it("reveals only the requested field, and clears it when opening help", () => {

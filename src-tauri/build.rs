@@ -53,6 +53,7 @@ fn main() {
                 "soma_profile",
                 "soma_sign_out",
                 "soma_cloud_profile",
+                "soma_cloud_options",
                 "soma_cloud_login",
                 "soma_cloud_request_code",
                 "soma_cloud_invite",

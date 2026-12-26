@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { Profile } from "../model";
 import type * as native from "../native";
 import type { AuthTheme } from "./authTheme";
@@ -7,10 +7,13 @@ import { NewPasswordFields, SomaAuthField, Submit, VerificationCode } from "./So
 import { normalize, validate } from "./authValidation";
 import { expiredCode, receipt, useAuthForm, type Ticket } from "./useAuthForm";
 
+// Until the server answers, and with servers that cannot, only offer invitations.
+const inviteOnly: native.SignupOptions = { invite: true, email: false };
+
 type Step = "login" | "email" | "verify" | "invite" | "help";
 interface Props {
   theme: AuthTheme;
-  api: Pick<typeof native, "login" | "invite" | "requestCode">;
+  api: Pick<typeof native, "login" | "invite" | "options" | "requestCode">;
   notice?: string;
   onSuccess(profile: Profile): void;
   onClose(): void;
@@ -21,7 +24,18 @@ export function SomaAuthScreen({ theme, api, notice, onSuccess, onClose }: Props
   const [address, setAddress] = useState("");
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [announcement, setAnnouncement] = useState(notice);
+  const [signup, setSignup] = useState(inviteOnly);
   const form = useAuthForm();
+  const { options } = api;
+  const atLogin = step === "login";
+  useEffect(() => {
+    if (!atLogin) return;
+    let alive = true;
+    options().then(offered => {
+      if (alive) setSignup(offered.email || offered.invite ? offered : inviteOnly);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [options, atLogin]);
   const { busy, locked, problem } = form;
 
   function go(next: Step) {
@@ -77,6 +91,8 @@ export function SomaAuthScreen({ theme, api, notice, onSuccess, onClose }: Props
   const login = step === "login";
   const invite = step === "invite";
   const requesting = step === "email";
+  // Keep the open form selectable if the offer changes while it is in use.
+  const choice = !login && !ticket && (signup.email || requesting) && (signup.invite || invite);
   const title = login ? "SOMA 로그인" : ticket ? "이메일 인증" : "계정 만들기";
   const description = login ? theme.description
     : invite ? "아이디로 바로 가입하고 이메일은 나중에 인증할 수 있습니다."
@@ -88,7 +104,7 @@ export function SomaAuthScreen({ theme, api, notice, onSuccess, onClose }: Props
     locked={locked} close={onClose} back={login ? undefined : () => go(ticket ? "email" : "login")}
     guest help={login ? () => go("help") : undefined}>
     {announcement && <p role="status" className="auth-feedback">{announcement}</p>}
-    {!login && !ticket && <div role="group" aria-label="가입 방식" className="auth-method">
+    {choice && <div role="group" aria-label="가입 방식" className="auth-method">
       <button type="button" aria-pressed={requesting} onClick={() => go("email")} disabled={locked}>이메일로 가입</button>
       <button type="button" aria-pressed={invite} onClick={() => go("invite")} disabled={locked}>초대 코드로 가입</button>
     </div>}
@@ -114,7 +130,7 @@ export function SomaAuthScreen({ theme, api, notice, onSuccess, onClose }: Props
     <div className="auth-alternate">
       {login && <span>처음이신가요?</span>}
       {ticket && <button type="button" disabled={locked} onClick={() => go("email")}>이메일 수정 또는 코드 다시 받기</button>}
-      <button type="button" disabled={locked} onClick={() => go(login ? "email" : "login")}>
+      <button type="button" disabled={locked} onClick={() => go(!login ? "login" : signup.email ? "email" : "invite")}>
         {login ? "계정 만들기" : "이미 계정이 있어요"}
       </button>
     </div>

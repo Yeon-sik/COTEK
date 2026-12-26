@@ -50,6 +50,7 @@ export function validate(mode: Mode, id: string, data: FormData): Problem | null
 const errors: Record<string, Problem> = {
   credentials: { message: "이메일 또는 아이디와 비밀번호를 확인하고 다시 로그인하세요." },
   invitation: { field: "invite", message: "초대 코드를 확인하세요. 이미 썼거나 만료됐다면 새 코드를 받으세요." },
+  signup_closed: { message: "지금은 이 방법으로 가입할 수 없습니다. 이미 계정이 있다면 아이디나 이메일로 로그인하세요." },
   login_taken: { field: "login", message: "이미 사용 중인 아이디입니다. 다른 아이디를 입력하세요." },
   email_taken: { field: "email", message: "이미 다른 계정에서 인증한 이메일입니다. 다른 주소를 입력하세요." },
   already_verified: { message: "이미 인증한 계정입니다. 다시 로그인해 등록된 이메일을 확인하세요." },

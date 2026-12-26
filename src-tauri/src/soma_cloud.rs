@@ -120,9 +120,10 @@ async fn post(
     // Email verification and expired sessions share a status. Only return
     // recognized error labels to the WebView, never a provider's response.
     let reason = match status {
-        StatusCode::UNAUTHORIZED | StatusCode::CONFLICT | StatusCode::SERVICE_UNAVAILABLE => {
-            error_body(response).await
-        }
+        StatusCode::UNAUTHORIZED
+        | StatusCode::FORBIDDEN
+        | StatusCode::CONFLICT
+        | StatusCode::SERVICE_UNAVAILABLE => error_body(response).await,
         _ => None,
     };
     Err(match (status, reason.as_deref()) {
@@ -132,6 +133,7 @@ async fn post(
         (StatusCode::UNAUTHORIZED, _) if token.is_some() => EXPIRED,
         (StatusCode::UNAUTHORIZED, _) if route == "accounts" => "verification",
         (StatusCode::UNAUTHORIZED, _) => "credentials",
+        (StatusCode::FORBIDDEN, Some("signup_closed")) => "signup_closed",
         (StatusCode::CONFLICT, Some("login_taken")) => "login_taken",
         (StatusCode::CONFLICT, Some("email_taken")) => "email_taken",
         (StatusCode::CONFLICT, Some("already_verified")) => "already_verified",
@@ -287,6 +289,28 @@ impl Cloud {
 pub async fn soma_cloud_profile(state: State<'_, Cloud>) -> Result<Option<Profile>, &'static str> {
     PROJECT.ok_or("disabled")?;
     Ok(state.0.lock().await.as_ref().map(|s| s.profile.clone()))
+}
+
+/// Which kinds of new account the server accepts now. Older servers do not
+/// know this route. The WebView then offers invitations only.
+#[derive(Serialize, Deserialize)]
+pub struct SignupOptions {
+    invite: bool,
+    email: bool,
+}
+
+#[tauri::command]
+pub async fn soma_cloud_options(app: AppHandle) -> Result<SignupOptions, &'static str> {
+    let directory = root(&crate::profile_dir(&app).map_err(|_| LOCAL)?)?;
+    let installation = installation_id(&directory)?;
+    let result = post(
+        &http_client()?,
+        "accounts/options",
+        json!({"installation":installation}),
+        None,
+    )
+    .await?;
+    serde_json::from_value(result).map_err(|_| OFFLINE)
 }
 
 #[tauri::command]

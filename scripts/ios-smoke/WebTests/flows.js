@@ -221,9 +221,16 @@ async function somaLanding() {
   return panel;
 }
 
+// The choice of methods appears once the native side has asked the server.
+async function somaSignup(panel, method) {
+  await tap("계정 만들기", panel);
+  await wait(() => buttons(method, panel).length, "signup methods");
+  await tap(method, panel);
+}
+
 async function somaEmail() {
   const panel = await somaLanding();
-  await tap("계정 만들기", panel);
+  await somaSignup(panel, "이메일로 가입");
   await wait(() => buttons("인증 코드 받기", panel).length && !panel.querySelector('input[name="password"]'), "email request");
 }
 
@@ -269,7 +276,7 @@ async function somaWorkspace(panel) {
   const record = title => [...panel.querySelectorAll("li")].find(li =>
     [...li.querySelectorAll("span")].some(span => span.textContent === title));
   await tap("SOMA 로그인");
-  await choose("계정 만들기");
+  await somaSignup(panel, "이메일로 가입");
   await fill("login", user);
   await choose("인증 코드 받기");
   await wait(() => panel.querySelector('input[name="code"]'), "email code");
@@ -323,8 +330,7 @@ async function somaWorkspace(panel) {
   await wait(() => task()?.checked, "restored completion");
   await signOut("모든 기기에서 로그아웃");
   const invited = "invite_" + runId;
-  await choose("계정 만들기");
-  await choose("초대 코드로 가입");
+  await somaSignup(panel, "초대 코드로 가입");
   await fill("login", invited);
   await fill("invite", "a1".repeat(32));
   await fill("email", invited + "@example.test");

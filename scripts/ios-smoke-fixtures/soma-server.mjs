@@ -23,7 +23,7 @@ let pending;
 let token;
 const seen = new Set();
 const required = [
-  "accounts/request", "wrong-code", "accounts", "sessions", "pull", "NOTE", "EVENT", "TASK",
+  "accounts/options", "accounts/request", "wrong-code", "accounts", "sessions", "pull", "NOTE", "EVENT", "TASK",
   "done", "delete", "sessions/end", "sessions/revoke-all",
   "accounts/invite", "invited-pull", "me/email/request", "me/email/confirm", "invited-end",
 ];
@@ -51,6 +51,12 @@ const server = createServer(tls, async (req, res) => {
     const message = JSON.parse(input);
     if (!/^[0-9a-f-]{36}$/.test(message.installation) || (installation && message.installation !== installation)) {
       return respond(401, {});
+    }
+    if (route === "accounts/options") {
+      // The live service offers one method at a time. Both forms are tested here.
+      if (req.headers.authorization || Object.keys(message).join() !== "installation") return respond(400, {});
+      seen.add(route);
+      return respond(200, { invite: true, email: true });
     }
     if (route === "accounts/request") {
       if (req.headers.authorization || user || !/^test_iphone_[a-z0-9]{5,16}@example[.]test$/.test(message.email)

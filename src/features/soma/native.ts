@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Checkpoint, Profile, Transport } from "./model";
 
 export const profile = () => invoke<Profile | null>("soma_cloud_profile");
+export type SignupOptions = { invite: boolean; email: boolean };
+export const options = () => invoke<SignupOptions>("soma_cloud_options");
 export type EmailChallenge = { challenge: string; expiresIn: number };
 export const requestCode = (email: string) =>
   invoke<EmailChallenge>("soma_cloud_request_code", { email });

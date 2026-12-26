@@ -19,7 +19,7 @@ for (const cmd of ["save_local_snapshot", "load_local_snapshot", "load_persisted
 }
 const main = JSON.parse(read("src-tauri/capabilities/default.json")).permissions;
 const cloudMethods = [
-  "profile", "login", "request_code", "invite", "request_link", "confirm_link", "logout", "sync", "load", "save",
+  "profile", "options", "login", "request_code", "invite", "request_link", "confirm_link", "logout", "sync", "load", "save",
 ];
 for (const method of cloudMethods) {
   const command = "soma_cloud_" + method;
