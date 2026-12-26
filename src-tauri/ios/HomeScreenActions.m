@@ -40,28 +40,29 @@ static void addShortcutCallback(Class delegateClass, SEL selector) {
                                                name:UIApplicationDidFinishLaunchingNotification object:nil];
 }
 
+// UIKit asks the app delegate for a configuration only when it creates a scene
+// session. Later launches restore the saved session, so attach to the scene
+// delegate itself. Tao registers that class before the app starts, and no scene
+// connects until launching has finished.
 + (void)didLaunch:(NSNotification *)notification {
     UIApplication *app = notification.object;
-    Class delegateClass = object_getClass(app.delegate);
-    if (!delegateClass) return;
     openShortcut(notification.userInfo[UIApplicationLaunchOptionsShortcutItemKey]);
-    addShortcutCallback(delegateClass, @selector(application:performActionForShortcutItem:completionHandler:));
-    for (UIScene *scene in app.connectedScenes) {
-        addShortcutCallback(object_getClass(scene.delegate), @selector(windowScene:performActionForShortcutItem:completionHandler:));
-    }
+    addShortcutCallback(object_getClass(app.delegate), @selector(application:performActionForShortcutItem:completionHandler:));
 
-    SEL selector = @selector(application:configurationForConnectingSceneSession:options:);
-    Method method = class_getInstanceMethod(delegateClass, selector);
+    Class sceneDelegate = NSClassFromString(@"TaoSceneDelegate");
+    addShortcutCallback(sceneDelegate, @selector(windowScene:performActionForShortcutItem:completionHandler:));
+
+    // A shortcut that starts the app arrives with the scene connection instead.
+    SEL selector = @selector(scene:willConnectToSession:options:);
+    Method method = class_getInstanceMethod(sceneDelegate, selector);
     if (!method) return;
-    typedef UISceneConfiguration *(*ConfigureScene)(id, SEL, UIApplication *, UISceneSession *, UISceneConnectionOptions *);
-    ConfigureScene original = (ConfigureScene)method_getImplementation(method);
-    IMP observing = imp_implementationWithBlock(^UISceneConfiguration *(id receiver, UIApplication *application,
-                                                                        UISceneSession *session, UISceneConnectionOptions *options) {
-        UISceneConfiguration *config = original(receiver, selector, application, session, options);
-        addShortcutCallback(config.delegateClass, @selector(windowScene:performActionForShortcutItem:completionHandler:));
+    typedef void (*ConnectScene)(id, SEL, UIScene *, UISceneSession *, UISceneConnectionOptions *);
+    ConnectScene original = (ConnectScene)method_getImplementation(method);
+    IMP observing = imp_implementationWithBlock(^(id receiver, UIScene *scene, UISceneSession *session,
+                                                  UISceneConnectionOptions *options) {
+        original(receiver, selector, scene, session, options);
         openShortcut(options.shortcutItem);
-        return config;
     });
-    class_replaceMethod(delegateClass, selector, observing, method_getTypeEncoding(method));
+    class_replaceMethod(sceneDelegate, selector, observing, method_getTypeEncoding(method));
 }
 @end
