@@ -292,6 +292,27 @@ async function somaWorkspace(panel) {
   await choose("할 일");
   await wait(() => task()?.checked, "restored completion");
   await signOut("모든 기기에서 로그아웃");
+  const invited = "invite_" + runId;
+  await choose("계정 만들기");
+  await choose("초대 코드로 가입");
+  await fill("login", invited);
+  await fill("invite", "a1".repeat(32));
+  await fill("email", invited + "@example.test");
+  await fill("password", "sim-only-" + invited);
+  await fill("confirm", "sim-only-" + invited);
+  await choose("초대로 가입하기");
+  await ready();
+  if (record("다른 기기의 메모")) throw new FlowFailure("different account workspace");
+  await choose("계정 관리");
+  await wait(() => panel.textContent.includes("이메일 미인증")
+    && panel.querySelector('input[name="email"]')?.value === invited + "@example.test", "pending email");
+  await choose("인증 코드 받기");
+  await fill("code", "135790");
+  await choose("이메일 인증하기");
+  await wait(() => panel.textContent.includes("이메일 인증 완료")
+    && panel.textContent.includes(invited + "@example.test"), "linked email");
+  await choose("이 기기에서 로그아웃");
+  await wait(() => panel.querySelector('input[name="login"]'), "invited account signed out");
   await choose("기기 기록");
   await wait(() => !panel.open, "end fixture");
 }

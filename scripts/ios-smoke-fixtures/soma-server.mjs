@@ -8,6 +8,8 @@ import { join } from "node:path";
 const dir = process.argv[2];
 const tls = { cert: readFileSync(join(dir, "leaf.pem")), key: readFileSync(join(dir, "leaf.key")) };
 const account = randomUUID();
+const invited = randomUUID();
+let pendingLink;
 const seed = {
   id: randomUUID(), kind: "NOTE", title: "다른 기기의 메모", content: "받은 기록",
   done: false, deleted: false, day: null, start: null, finish: null, until: null, revision: 1, change: 1,
@@ -20,7 +22,11 @@ let user;
 let pending;
 let token;
 const seen = new Set();
-const required = ["accounts/request", "wrong-code", "accounts", "sessions", "pull", "NOTE", "EVENT", "TASK", "done", "delete", "sessions/end", "sessions/revoke-all"];
+const required = [
+  "accounts/request", "wrong-code", "accounts", "sessions", "pull", "NOTE", "EVENT", "TASK",
+  "done", "delete", "sessions/end", "sessions/revoke-all",
+  "accounts/invite", "invited-pull", "me/email/request", "me/email/confirm", "invited-end",
+];
 const prefix = "/functions/v1/soma-cotek/v1/";
 const server = createServer(tls, async (req, res) => {
   function respond(status, data) {
@@ -71,7 +77,43 @@ const server = createServer(tls, async (req, res) => {
       seen.add(route);
       return respond(200, { token, account, expires: new Date(Date.now() + 3600000).toISOString() });
     }
+    if (route === "accounts/invite") {
+      if (token || req.headers.authorization || !seen.has("sessions/revoke-all") || seen.has(route)
+        || !/^invite_[a-z0-9]{5,16}$/.test(message.login) || message.email !== message.login + "@example.test"
+        || message.invite !== "a1".repeat(32) || message.password !== "sim-only-" + message.login) {
+        return respond(401, { error: "invitation" });
+      }
+      user = message.email;
+      token = randomBytes(32).toString("hex");
+      seen.add(route);
+      return respond(200, {
+        token, account: invited, email: user, emailVerified: false, expires: new Date(Date.now() + 3600000).toISOString(),
+      });
+    }
     if (!token || req.headers.authorization !== "Bearer " + token) return respond(401, {});
+    if (seen.has("accounts/invite")) {
+      if (route === "cotek/changes") {
+        seen.add("invited-pull");
+        return respond(200, { changes: [], more: false, cursor: 0 });
+      }
+      if (route === "sessions/end") {
+        token = null;
+        seen.add("invited-end");
+        return respond(200, { account: invited });
+      }
+      if (message.email !== user || seen.has("me/email/confirm")) return respond(400, {});
+      if (route === "me/email/request" && Object.keys(message).sort().join() === "email,installation") {
+        pendingLink = randomBytes(32).toString("hex");
+        seen.add(route);
+        return respond(200, { challenge: pendingLink, expiresIn: 600 });
+      }
+      if (route !== "me/email/confirm" || !pendingLink || message.challenge !== pendingLink || message.code !== "135790") {
+        return respond(401, { error: "verification" });
+      }
+      pendingLink = undefined;
+      seen.add(route);
+      return respond(200, { account: invited, email: user, emailVerified: true });
+    }
     if (route === "sessions/end" || route === "sessions/revoke-all") {
       token = null;
       seen.add(route);
