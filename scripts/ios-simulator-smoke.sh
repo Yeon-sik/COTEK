@@ -1,13 +1,49 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-pair=$(xcrun simctl list runtimes -j | python3 -c '
-import json,re,sys
-runtimes=json.load(sys.stdin)["runtimes"]
-phones=[(r,d) for r in runtimes if ".iOS-27-" in r["identifier"] and r["isAvailable"] for d in r.get("supportedDeviceTypes",[]) if d["name"].startswith("iPhone")]
-if not phones: sys.exit("An installed iOS 27 iPhone simulator is required")
-runtime,device=max(phones,key=lambda p:(p[1]["name"] in ("iPhone 17 Pro","iPhone 18 Pro"), "Duo" not in p[1]["name"], tuple(map(int,re.findall(r"\d+",p[0]["version"]))), p[1]["name"]))
-print(runtime["identifier"],device["identifier"])')
+sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+matching_phone() {
+  xcrun simctl list runtimes -j | python3 -c '
+import json
+import sys
+
+def major_minor(version):
+    return tuple(map(int, (version.split(".") + ["0"])[:2]))
+
+sdk = major_minor(sys.argv[1])
+runtimes = json.load(sys.stdin)["runtimes"]
+phones = [
+    (runtime, device)
+    for runtime in runtimes
+    if ".iOS-27-" in runtime["identifier"]
+    and runtime["isAvailable"]
+    and major_minor(runtime["version"]) == sdk
+    for device in runtime.get("supportedDeviceTypes", [])
+    if device["name"].startswith("iPhone")
+]
+if not phones:
+    sys.exit(f"No available iPhone runtime matching the selected iOS SDK {sys.argv[1]}")
+
+def preference(pair):
+    runtime, device = pair
+    name = device["name"]
+    return (name in ("iPhone 17 Pro", "iPhone 18 Pro"), "Duo" not in name,
+            tuple(map(int, runtime["version"].split("."))), name)
+
+runtime, device = max(phones, key=preference)
+print(runtime["identifier"], device["identifier"])' "$sdk"
+}
+
+if ! pair=$(matching_phone); then
+  if [[ ${GITHUB_ACTIONS:-} != true ]]; then exit 1; fi
+  runtime_download=$(mktemp -d "$RUNNER_TEMP/cotek-runtime.XXXXXX")
+  xcodebuild -downloadPlatform iOS -buildVersion "$sdk" -exportPath "$runtime_download"
+  shopt -s nullglob
+  images=("$runtime_download"/*.dmg "$runtime_download"/*.exportedBundle)
+  [[ ${#images[@]} == 1 ]]
+  xcodebuild -importPlatform "${images[0]}"
+  pair=$(matching_phone)
+fi
 read -r runtime model <<< "$pair"
 echo "Testing on $runtime with $model"
 device=$(xcrun simctl create "Personal OS smoke $$" "$model" "$runtime")
@@ -54,16 +90,11 @@ verify_records() {
 set +e
 ui_test -skip-testing:SmokeTests/IntegrationTests -skip-testing:SmokeTests/NotificationPermissionTests -resultBundlePath "$suite/result.xcresult"
 ui_status=$?
-# AppIntentsTesting is a separate bundle so an Xcode/simulator-runtime mismatch
-# (the framework's private symbols are missing from the runtime) cannot hide the
-# other UI results. Only that exact load failure is downgraded to a warning.
+# Keep App Intents in a separate test bundle so failures cannot hide the other
+# UI results. The final check still requires both suites to pass.
 intent_log="$suite/intents.log"
 xcodebuild test -project "$suite/PersonalOSSmoke.xcodeproj" -scheme AppIntentSmoke   -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO   -resultBundlePath "$suite/intents.xcresult" 2>&1 | tee "$intent_log"
 intent_status=${PIPESTATUS[0]}
-if [[ $intent_status != 0 ]] && grep -q "Symbol not found: .*AppIntentsServices" "$intent_log"; then
-  echo "::warning::AppIntentsTesting could not load on this simulator runtime; App Intent entry tests were not executed."
-  intent_status=0
-fi
 (
   set -e
   before_reinstall=$(verify_records)

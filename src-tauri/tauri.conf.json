@@ -13,7 +13,7 @@
   "app": {
     "windows": [
       {
-        "title": "Yeonsik's Note",
+        "title": "COTEK",
         "width": 480,
         "height": 720,
         "minWidth": 420,
@@ -21,7 +21,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' https: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+      "csp": "default-src 'self'; connect-src 'self' https: wss: ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'"
     }
   },
   "bundle": {

@@ -1,4 +1,6 @@
-# Personal OS (Yeonsik's Note)
+# COTEK Personal OS · 코텍
+
+> SOMA Personal Ecosystem의 통합 운영 제품. 기존 Personal-OS 명칭은 호환성·과거 문서 참조에 남을 수 있습니다.
 
 Personal OS는 Tauri v2, React, TypeScript, Vite, Tailwind CSS와 Supabase로 구성한 로컬 우선 개인 기록 앱입니다. 메모·할 일·운동·식사·체중과 프로젝트·워크스트림 기록을 로컬 snapshot에 저장합니다. Supabase 설정 없이도 로컬에서 사용할 수 있고, 설정과 로그인이 완료되면 지원하는 기록을 같은 계정의 기기 사이에서 동기화합니다.
 

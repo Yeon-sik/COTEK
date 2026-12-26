@@ -111,6 +111,14 @@ try {
   }
 } catch (error) {
   const ui = await evaluate('({target:window.__PERSONAL_OS_TARGET__,dialog:document.querySelector("[role=dialog]")?.innerText,alerts:[...document.querySelectorAll("[role=alert]")].map(e=>e.textContent)})').catch(() => null);
-  if (ui) console.error(ui);
+  const status = await evaluate(`Promise.all([
+    "load_runtime_config", "load_persisted_device", "load_local_snapshot"
+  ].map(async command => [command, await Promise.race([
+    Promise.resolve().then(() => window.__TAURI_INTERNALS__.invoke(command)).then(
+      () => "responded", () => "rejected"
+    ),
+    new Promise(resolve => setTimeout(() => resolve("timed out"), 2500))
+  ])]))`).catch(() => null);
+  if (ui || status) console.error({ ui, ipc: status });
   throw error;
 } finally { socket.close(); }
