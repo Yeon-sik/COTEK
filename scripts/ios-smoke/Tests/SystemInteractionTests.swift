@@ -174,11 +174,21 @@ final class SystemInteractionTests: AppTestCase {
         showHomeScreen()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let icon = springboard.icons.matching(NSPredicate(format: "label == %@", "COTEK")).firstMatch
-        for _ in 0..<4 {
-            if icon.waitForExistence(timeout: 3) && icon.isHittable { break }
-            springboard.swipeLeft()
+        // The icon already exists while the closing app still covers it. Let that
+        // animation finish before looking on the next page, and come back if the
+        // swipe went past the last page into the App Library.
+        func iconIsReady(within timeout: TimeInterval) -> Bool {
+            let tappable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                icon.exists && icon.isHittable
+            }, object: nil)
+            return XCTWaiter.wait(for: [tappable], timeout: timeout) == .completed
         }
-        XCTAssertTrue(icon.exists && icon.isHittable, springboard.debugDescription)
+        var ready = iconIsReady(within: 20)
+        for backwards in [false, true, true] where !ready {
+            if backwards { springboard.swipeRight() } else { springboard.swipeLeft() }
+            ready = iconIsReady(within: 5)
+        }
+        XCTAssertTrue(ready, springboard.debugDescription)
         icon.press(forDuration: 1.2)
         let action = springboard.buttons[identifier].firstMatch
         XCTAssertTrue(action.waitForExistence(timeout: 20), "Missing SpringBoard action \(identifier)")
