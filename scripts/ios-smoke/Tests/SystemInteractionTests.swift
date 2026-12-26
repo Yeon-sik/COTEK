@@ -71,14 +71,15 @@ final class SystemInteractionTests: AppTestCase {
         let bar = app.tabBars["주요 화면"].firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 12))
         XCTAssertGreaterThanOrEqual(bar.frame.height, 46)
-        // On iOS 27 the accessibility frame can describe only the icon and
-        // label. The native items align to the top of the glass, with spare
-        // space below them. Probe two points 44 pt apart inside each item.
+        // The items share the capsule's height. A shorter item means the bar is
+        // compressed, which clips its labels and leaves a dead strip below.
+        // Then probe two points 44 pt apart inside each item.
         for offset in [CGFloat(1), CGFloat(45)] {
             for item in ["기록", "프로젝트", "설정", "홈"] {
                 let button = bar.buttons.matching(NSPredicate(format: "label == %@", item)).firstMatch
                 XCTAssertTrue(button.isHittable, item)
                 XCTAssertGreaterThanOrEqual(button.frame.width, 44, item)
+                XCTAssertGreaterThanOrEqual(button.frame.height, 44, "\(item) in \(bar.frame)")
                 XCTAssertFalse(button.isSelected, item)
                 let dx = (button.frame.midX - bar.frame.minX) / bar.frame.width
                 let dy = offset / bar.frame.height
@@ -154,20 +155,28 @@ final class SystemInteractionTests: AppTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 12), .completed, app.debugDescription)
     }
 
+    // A synthesized Home press leaves the app on screen on the iPhone Duo
+    // simulator. Opening and closing another app returns to the Home Screen on
+    // every model, with COTEK still running behind it.
+    private func showHomeScreen() {
+        if app.state == .runningForeground {
+            let other = XCUIApplication(bundleIdentifier: "com.yeonsik.smokehost")
+            other.launch()
+            other.terminate()
+        }
+        let left = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            self.app.state != .runningForeground
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [left], timeout: 15), .completed, "COTEK stayed in the foreground")
+    }
+
     private func selectHomeAction(_ identifier: String, label: String) {
-        XCUIDevice.shared.press(.home)
+        showHomeScreen()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let icon = springboard.icons.matching(NSPredicate(format: "label == %@", "COTEK")).firstMatch
-        // On Duo a Home press can land in the app switcher. A card labelled
-        // COTEK isn't a home-screen icon and doesn't offer the shortcut menu.
-        let switcher = springboard.otherElements["AppSwitcherContentView"].firstMatch
-        for _ in 0..<6 {
-            if icon.waitForExistence(timeout: 2) && icon.isHittable { break }
-            if switcher.exists {
-                XCUIDevice.shared.press(.home)
-            } else {
-                springboard.swipeLeft()
-            }
+        for _ in 0..<4 {
+            if icon.waitForExistence(timeout: 3) && icon.isHittable { break }
+            springboard.swipeLeft()
         }
         XCTAssertTrue(icon.exists && icon.isHittable, springboard.debugDescription)
         icon.press(forDuration: 1.2)

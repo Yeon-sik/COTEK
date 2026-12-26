@@ -18,15 +18,16 @@ final class AppTabBar: NSObject, UITabBarDelegate {
     }
 
     private let bar = UITabBar()
-    private weak var material: UIVisualEffectView?
+    private weak var surface: UIView?
     private weak var webview: WKWebView?
+    private var placement: [NSLayoutConstraint] = []
     private var tabs: [Tab] = []
     private var requestedVisible = false
     private var keyboardVisible = false
 
     func apply(_ state: State, to webview: WKWebView) {
         let host = webview.superview ?? webview
-        if self.webview !== webview || material?.superview !== host { install(in: host, above: webview) }
+        if self.webview !== webview || surface?.superview !== host { install(in: host, above: webview) }
         if tabs != state.tabs {
             tabs = state.tabs
             bar.items = tabs.enumerated().map { index, tab in
@@ -47,39 +48,70 @@ final class AppTabBar: NSObject, UITabBarDelegate {
     }
 
     private func install(in host: UIView, above webview: WKWebView) {
-        material?.removeFromSuperview()
+        surface?.removeFromSuperview()
+        bar.removeFromSuperview()
+        NSLayoutConstraint.deactivate(placement)
         self.webview = webview
-        let background: UIVisualEffectView
+        bar.tintColor = .systemBlue
+        bar.delegate = self
+        bar.accessibilityLabel = "주요 화면"
+        bar.translatesAutoresizingMaskIntoConstraints = false
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            background = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
+            installFloating(in: host, above: webview)
         } else {
-            background = legacyMaterial()
+            installLegacy(in: host, above: webview)
         }
         #else
-        background = legacyMaterial()
+        installLegacy(in: host, above: webview)
         #endif
+        NSLayoutConstraint.activate(placement)
+        NotificationCenter.default.removeObserver(self)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillShowNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
+
+    // Keep the UIKit controls alongside WebKit's accessibility tree and below any subsequent window.
+    private func add(_ view: UIView, to host: UIView, above webview: WKWebView) {
+        if host === webview {
+            host.addSubview(view)
+        } else {
+            host.insertSubview(view, aboveSubview: webview)
+        }
+        surface = view
+    }
+
+    // Since iOS 26 the bar draws its own glass capsule and keeps a margin below
+    // it, inside its bounds. A fixed 56 pt frame squeezed that capsule to about
+    // 35 pt, cutting off the labels and the lower part of the touch targets.
+    // Pin the bar to the screen edge and let UIKit choose its full height.
+    private func installFloating(in host: UIView, above webview: WKWebView) {
+        add(bar, to: host, above: webview)
+        let edges = webview.safeAreaLayoutGuide
+        let width = bar.widthAnchor.constraint(equalTo: edges.widthAnchor)
+        width.priority = .defaultHigh
+        placement = [
+            width, bar.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
+            bar.centerXAnchor.constraint(equalTo: edges.centerXAnchor),
+            bar.bottomAnchor.constraint(equalTo: webview.bottomAnchor),
+            bar.heightAnchor.constraint(greaterThanOrEqualToConstant: 83),
+        ]
+    }
+
+    private func installLegacy(in host: UIView, above webview: WKWebView) {
         let appearance = UITabBarAppearance()
         appearance.configureWithTransparentBackground()
         bar.standardAppearance = appearance
         if #available(iOS 15.0, *) { bar.scrollEdgeAppearance = appearance }
-        bar.tintColor = .systemBlue
         bar.itemPositioning = .fill
-        bar.delegate = self
-        bar.accessibilityLabel = "주요 화면"
+        let background = legacyMaterial()
         background.translatesAutoresizingMaskIntoConstraints = false
-        bar.translatesAutoresizingMaskIntoConstraints = false
-        // Keep the UIKit controls alongside WebKit's accessibility tree and below any subsequent window.
-        if host === webview {
-            host.addSubview(background)
-        } else {
-            host.insertSubview(background, aboveSubview: webview)
-        }
+        add(background, to: host, above: webview)
         background.contentView.addSubview(bar)
         let edges = webview.safeAreaLayoutGuide
         let width = background.widthAnchor.constraint(equalTo: edges.widthAnchor, constant: -24)
         width.priority = .defaultHigh
-        NSLayoutConstraint.activate([
+        placement = [
             width, background.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
             background.centerXAnchor.constraint(equalTo: edges.centerXAnchor),
             background.bottomAnchor.constraint(equalTo: edges.bottomAnchor, constant: -6),
@@ -88,11 +120,7 @@ final class AppTabBar: NSObject, UITabBarDelegate {
             bar.trailingAnchor.constraint(equalTo: background.contentView.trailingAnchor, constant: -6),
             bar.topAnchor.constraint(equalTo: background.contentView.topAnchor),
             bar.bottomAnchor.constraint(equalTo: background.contentView.bottomAnchor),
-        ])
-        material = background
-        NotificationCenter.default.removeObserver(self)
-        NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillShowNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
+        ]
     }
 
     private func legacyMaterial() -> UIVisualEffectView {
@@ -107,7 +135,7 @@ final class AppTabBar: NSObject, UITabBarDelegate {
         updateVisibility()
     }
 
-    private func updateVisibility() { material?.isHidden = !requestedVisible || keyboardVisible }
+    private func updateVisibility() { surface?.isHidden = !requestedVisible || keyboardVisible }
 
     func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
         guard tabs.indices.contains(item.tag) else { return }
