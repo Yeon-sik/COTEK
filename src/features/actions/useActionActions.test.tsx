@@ -1,7 +1,7 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, describe, expect, it } from "vitest";
-import { createEmptySnapshot } from "../../lib/storage/storageAdapter";
-import { initializeSyncState, trackLocalChanges } from "../../lib/sync/syncState";
+import { createEmptySnapshot } from "@personal-os/data/storage";
+import { initializeSyncState, trackLocalChanges } from "@personal-os/data/sync";
 import type { LocalDataSnapshot } from "../../types";
 import { useActionActions, type ActionActions } from "./useActionActions";
 import { parseActionImport, prepareImport } from "./actionImport";

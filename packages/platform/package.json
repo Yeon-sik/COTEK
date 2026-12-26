@@ -1,0 +1,32 @@
+{
+  "name": "@personal-os/platform",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@personal-os/data": "1.0.0",
+    "@personal-os/domain": "1.0.0",
+    "@tauri-apps/api": "2.12.5",
+    "@tauri-apps/plugin-autostart": "^2.5.1",
+    "@tauri-apps/plugin-dialog": "^2.7.3",
+    "@tauri-apps/plugin-global-shortcut": "^2.3.2",
+    "@tauri-apps/plugin-notification": "2.3.3"
+  },
+  "exports": {
+    "./confirm": "./src/confirm.ts",
+    "./storage": "./src/storage.ts",
+    "./capabilities": "./src/capabilities.ts",
+    "./config": "./src/config.ts",
+    "./device": "./src/device.ts",
+    "./desktop/autostart": "./src/desktop/autostart.ts",
+    "./desktop/shortcuts": "./src/desktop/shortcuts.ts",
+    "./desktop/quickCapture": "./src/desktop/quickCapture.ts",
+    "./desktop/tray": "./src/desktop/tray.ts",
+    "./notifications": "./src/notifications.ts",
+    "./lifecycle": "./src/lifecycle.ts",
+    "./notification-transport": "./src/notificationTransport.ts"
+  }
+}

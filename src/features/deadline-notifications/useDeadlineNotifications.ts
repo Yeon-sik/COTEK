@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Task } from "../../types";
 import { DeadlineScheduler, type DeadlineRuntimeStatus } from "./deadlineScheduler";
 import { defaultDeadlineSettings, DeadlineStorage } from "./deadlineStorage";
-import type { DeadlineSettings } from "./deadlinePlanner";
-import { createTauriDeadlineTransport } from "./tauriDeadlineTransport";
+import type { DeadlineSettings } from "@personal-os/domain/deadlines";
+import { createTauriDeadlineTransport } from "@personal-os/platform/notifications";
 
 const storage = new DeadlineStorage(() => window.localStorage);
 let scheduler: DeadlineScheduler | undefined;
@@ -55,14 +55,14 @@ export function useDeadlineNotifications(tasks: readonly Task[], ready: boolean,
     try {
       if (!enabled) { save({ ...settings, enabled: false }); return; }
       const transport = getScheduler().transport;
-      if (!transport.supported) throw new Error("마감 알림은 Android 앱에서 설정하세요.");
+      if (!transport.supported) throw new Error("마감 알림은 Android 또는 iOS 앱에서 설정하세요.");
       if (!settings.time) throw new Error("알림 시각을 먼저 선택하세요.");
       let granted = await transport.permission();
       if (!granted) granted = await transport.requestPermission(); // User gesture only; never in reconciliation.
       const exactGranted = await transport.exactPermission();
       if (!mounted.current) return;
       setStatus(current => ({ ...current, permission: granted ? "granted" : "denied", exactGranted }));
-      if (!granted) throw new Error("알림 권한이 없습니다. Android 앱 설정에서 허용한 후 다시 켜세요.");
+      if (!granted) throw new Error("알림 권한이 없습니다. 기기의 알림 설정에서 허용한 후 다시 켜세요.");
       if (!exactGranted) throw new Error("정확한 알림 권한이 필요합니다. 아래 Android 설정에서 허용한 후 다시 켜세요.");
       save({ ...settings, enabled: true });
     } catch (caught) { if (mounted.current) setError(caught instanceof Error ? caught.message : "알림 설정을 저장하지 못했습니다."); }

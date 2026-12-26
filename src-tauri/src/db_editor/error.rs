@@ -14,6 +14,7 @@ pub enum DbEditorErrorCode {
     Network,
     CredentialStore,
     InvalidIdentifier,
+    ProjectNotAllowed,
     BlockedSchema,
     TableNotFound,
     ReadOnlyTable,

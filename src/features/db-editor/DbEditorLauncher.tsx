@@ -40,6 +40,7 @@ export function DbEditorLauncher() {
         </div>
         <button
           type="button"
+          aria-label="Supabase 데이터 편집기 열기"
           onClick={() => void handleOpen()}
           disabled={isOpening}
           className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:border-teal-500 hover:text-teal-800 disabled:cursor-wait disabled:opacity-60 dark:border-neutral-700 dark:bg-black dark:text-neutral-100 dark:hover:border-teal-400 dark:hover:text-teal-300"

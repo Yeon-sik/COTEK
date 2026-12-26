@@ -17,7 +17,6 @@ export type {
   KnowledgeDocument,
   KnowledgeDocumentType,
   LegacyWorkoutRecordV1,
-  LocalDataSnapshot,
   MealRecord,
   Note,
   Project,
@@ -36,4 +35,8 @@ export type {
   WeightRecord,
   WorkoutRecord,
   WorkoutType,
-} from "./entities";
+} from "@personal-os/domain/entities";
+
+export type { TaskChecklistItem, TaskDetailsChanges, TaskPlanningFields, TaskRecurrence } from "@personal-os/domain/task-planning";
+
+export type { LocalDataSnapshot } from "@personal-os/data/storage";

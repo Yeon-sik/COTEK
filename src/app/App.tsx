@@ -1,12 +1,18 @@
-import { useMemo, useState } from "react";
-import { Command } from "lucide-react";
+import { isPersonal } from "./edition";
+import { unavailableGitHubIntegration } from "../features/dev-control/github/githubTypes";
+import { getPlatformCapabilities } from "@personal-os/platform/capabilities";
+import { ProjectWorkspace } from "../features/dev-control/workspace/ProjectWorkspace";
+import type { ProjectWorkspaceSelection } from "../features/dev-control/workspace/projectWorkspaceBridge";
+import { useCallback, useMemo, useState } from "react";
+import { Command, SquarePen } from "lucide-react";
 import type { LocalDataSnapshot } from "../types";
 import { HeaderBar } from "../components/HeaderBar";
 import { BottomNavigation } from "../components/BottomNavigation";
 import { StatusBanner } from "../components/StatusBanner";
 import { SettingsPanel } from "../components/SettingsPanel";
+import { SomaHost } from "../features/soma/SomaHost";
 import { FitnessPanel } from "../features/fitness/FitnessPanel";
-import { formatLocalDate } from "../features/fitness/fitnessDate";
+import { formatLocalDate } from "@personal-os/domain/dates";
 import { MemoPanel } from "../features/notes/MemoPanel";
 import { QuickCapturePanel } from "../features/quick-capture/QuickCapturePanel";
 import { useQuickCapture } from "../features/quick-capture/useQuickCapture";
@@ -22,22 +28,40 @@ import {
 } from "../features/dev-control/workspace/projectWorkspaceBridge";
 import { useLocalSyncMemo } from "./useLocalSyncMemo";
 import { useThemeMode } from "./useThemeMode";
-import { APP_TAB_LABELS, type AppTab, type RecordSection } from "./navigation";
+import { APP_TAB_LABELS, type RecordSection } from "./navigation";
+import { useAppNavigation } from "./useAppNavigation";
 import { useDeadlineNotifications } from "../features/deadline-notifications/useDeadlineNotifications";
+import { ActionDetailDialog } from "../features/actions/ActionDetailDialog";
+
+const useEditionGitHub = isPersonal ? useGitHubIntegration : () => unavailableGitHubIntegration;
+const useEditionWorkspace = isPersonal ? useProjectWorkspaceHost : () => ({
+  openWorkspace: async (_selection: ProjectWorkspaceSelection) => {},
+});
 
 export function App() {
+  return <SomaHost><DeviceApp /></SomaHost>;
+}
+
+function DeviceApp() {
+  const CaptureIcon = getPlatformCapabilities().isIOS ? SquarePen : Command;
   const memo = useLocalSyncMemo();
-  const github = useGitHubIntegration();
+  const github = useEditionGitHub();
   const { setThemeMode, themeMode } = useThemeMode();
-  const [activeView, setActiveView] = useState<AppTab>("home");
-  const [recordSection, setRecordSection] = useState<RecordSection>("all");
+  const [inlineWorkspace, setInlineWorkspace] = useState<ProjectWorkspaceSelection | null>(null);
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const { activeView, setActiveView, recordSection, setRecordSection, resumeLastScreen, setResumeLastScreen } =
+    useAppNavigation(getPlatformCapabilities().isIOS);
   const [selectedDate, setSelectedDate] = useState(formatLocalDate());
+  const [homeAction, setHomeAction] = useState<{ id: string; scope: string } | null>(null);
+  const connectionScope = JSON.stringify([memo.supabaseConfig?.supabaseUrl ?? "local", memo.userId ?? "local", Boolean(memo.isAuthenticated)]);
   const projectWorkspaceState = useMemo(
     () =>
       projectWorkspaceStateFromRuntime({
         projects: memo.projects,
         projectMilestones: memo.projectMilestones,
         projectActions: memo.projectActions,
+        projectTaskLinks: memo.projectTaskLinks,
+        taskPlanningError: memo.taskPlanningError,
         projectIdeas: memo.projectIdeas,
         projectHistory: memo.projectHistory,
         workstreams: memo.workstreams,
@@ -53,6 +77,8 @@ export function App() {
     [
       github,
       memo.projectActions,
+      memo.projectTaskLinks,
+      memo.taskPlanningError,
       memo.projectHistory,
       memo.projectIdeas,
       memo.projectMilestones,
@@ -67,14 +93,27 @@ export function App() {
       memo.knowledgeDocuments,
     ],
   );
-  const { openWorkspace } = useProjectWorkspaceHost({
+  const { openWorkspace } = useEditionWorkspace({
     state: projectWorkspaceState,
     github,
     actions: memo,
   });
+  const openProjectWorkspace = (selection: ProjectWorkspaceSelection) => {
+    setWorkspaceError(null);
+    if (!isPersonal || !getPlatformCapabilities().isTauriDesktop) { setInlineWorkspace(selection); return; }
+    void openWorkspace(selection).catch(error => setWorkspaceError(error?.message ?? "프로젝트 작업 공간을 열지 못했습니다."));
+  };
+  const openToday = useCallback(() => {
+    setHomeAction(null);
+    setInlineWorkspace(null);
+    setSelectedDate(formatLocalDate());
+    setRecordSection("all");
+    setActiveView("records");
+  }, [setActiveView, setRecordSection]);
   const quickCapture = useQuickCapture({
-    onAddMemo: memo.addNoteForDate,
-    onAddTask: memo.addTask,
+    onAddMemo: memo.captureMemo,
+    onAddTask: memo.captureTask,
+    onOpenToday: openToday,
   });
   const snapshot: LocalDataSnapshot = useMemo(
     () => ({
@@ -138,10 +177,11 @@ export function App() {
     if (date) setSelectedDate(date);
     setActiveView("records");
   }
+  const homeTask = homeAction?.scope === connectionScope ? snapshot.tasks.find(task => task.id === homeAction.id && !task.deletedAt) : undefined;
 
   return (
     <div className="app-shell personal-os-shell flex w-full min-w-0 justify-center bg-slate-200 text-slate-900 dark:bg-black dark:text-neutral-100">
-      <div className="relative flex h-full min-h-0 w-full max-w-[520px] min-w-0 flex-col border-x border-slate-300 bg-slate-100 shadow-panel dark:border-neutral-800 dark:bg-black dark:shadow-none">
+      <div className={`relative flex h-full min-h-0 w-full ${activeView === "home" || (activeView === "records" && recordSection === "all") ? "max-w-6xl" : "max-w-[520px]"} min-w-0 flex-col border-x border-slate-300 bg-slate-100 shadow-panel dark:border-neutral-800 dark:bg-black dark:shadow-none`}>
         <HeaderBar
           activeView={activeView}
           device={memo.device}
@@ -150,6 +190,7 @@ export function App() {
         />
 
         {memo.error ? <StatusBanner message={memo.error} /> : null}
+        {workspaceError ? <StatusBanner message={workspaceError} /> : null}
 
         <main className="os-main min-h-0 flex-1 overflow-hidden px-3 pb-2 pt-3" aria-label={APP_TAB_LABELS[activeView]}>
           <div className="os-tab-panel h-full min-h-0">
@@ -160,9 +201,19 @@ export function App() {
                 onOpenRecords={openRecords}
                 onOpenProjects={() => setActiveView("projects")}
                 onQuickCapture={quickCapture.open}
+                onOpenAction={id => setHomeAction({ id, scope: connectionScope })}
+                connectedApps={{
+                  enabled: memo.isSupabaseConfigured && memo.isAuthenticated,
+                  scopeKey: connectionScope,
+                  loadFinanceDailySummaries: memo.loadFinanceDailySummaries,
+                  onOpenSettings: () => setActiveView("settings"),
+                  onSync: memo.manualSync,
+                  isSyncing: memo.isManualSyncing,
+                }}
               />
             ) : activeView === "settings" ? (
               <SettingsPanel
+                iosNavigation={getPlatformCapabilities().isIOS ? { resumeLastScreen, setResumeLastScreen } : undefined}
                 deadlineNotifications={deadlineNotifications}
                 activeDevices={memo.activeDevices}
                 authEmail={memo.authEmail}
@@ -197,7 +248,11 @@ export function App() {
               />
             ) : activeView === "records" ? (
               <RecordHub activeSection={recordSection} selectedDate={selectedDate} onChangeSection={setRecordSection}>
-                {recordSection === "all" ? (
+                {!memo.isReady && recordSection !== "fitness" ? (
+                  <p role="status" className="p-3 text-sm">
+                    {memo.error ? "저장소를 열 수 없어 기록 입력을 중지했습니다." : "로컬 저장소 준비 중입니다."}
+                  </p>
+                ) : recordSection === "all" ? (
                   <RecordsPanel
                     snapshot={snapshot}
                     selectedDate={selectedDate}
@@ -212,6 +267,8 @@ export function App() {
                     onDeleteTask={memo.deleteTask}
                     onSelectDate={setSelectedDate}
                     onToggleTask={memo.toggleTask}
+                    onUpdateDetails={memo.updateTaskDetails}
+                    onSkipOccurrence={memo.skipTaskOccurrence}
                     actionActions={memo.actionActions}
                     onManualSync={memo.manualSync}
                     isAuthenticated={memo.isAuthenticated}
@@ -238,8 +295,10 @@ export function App() {
                     onUpdatePlannedDate={memo.updateTaskPlannedDate}
                     onUpdateSchedule={memo.updateTaskSchedule}
                     onUpdateText={memo.updateTaskText}
+                    onUpdateDetails={memo.updateTaskDetails}
+                    onSkipOccurrence={memo.skipTaskOccurrence}
                   />
-                ) : (
+                ) : isPersonal ? (
                   <FitnessPanel
                     fitnessSummaryProjections={memo.fitnessSummaryProjections}
                     fitnessSharedWorkoutRecords={memo.fitnessSharedWorkoutRecords}
@@ -248,10 +307,13 @@ export function App() {
                     syncStatus={memo.syncStatus}
                     selectedDate={selectedDate}
                   />
-                )}
+                ) : null}
               </RecordHub>
             ) : activeView === "projects" ? (
-              <DevControlPanel
+              inlineWorkspace ? <div className="flex h-full min-h-0 flex-col">
+                <button type="button" className="min-h-11 shrink-0 rounded border border-slate-300 px-3 text-left text-sm dark:border-neutral-700" onClick={() => setInlineWorkspace(null)}>프로젝트 목록으로</button>
+                <div className="min-h-0 flex-1"><ProjectWorkspace {...projectWorkspaceState} embedded mode={inlineWorkspace.mode === "create" && memo.selectedProjectId ? "view" : inlineWorkspace.mode} project={memo.projects.find(project => project.id === inlineWorkspace.projectId) ?? (inlineWorkspace.mode === "create" ? memo.projects.find(project => project.id === memo.selectedProjectId) ?? null : null)} actions={memo} github={github} /></div>
+              </div> : <DevControlPanel
                 projects={memo.projects}
                 projectMilestones={memo.projectMilestones}
                 projectActions={memo.projectActions}
@@ -274,15 +336,11 @@ export function App() {
                 selectedProjectId={memo.selectedProjectId}
                 onOpenProjectWorkspace={(projectId) => {
                   memo.setSelectedProjectId(projectId);
-                  void openWorkspace({ mode: "view", projectId }).catch((error: unknown) => {
-                    console.error("프로젝트 작업 공간을 열지 못했습니다.", error);
-                  });
+                  openProjectWorkspace({ mode: "view", projectId });
                 }}
                 onCreateProjectWorkspace={() => {
                   memo.setSelectedProjectId(null);
-                  void openWorkspace({ mode: "create", projectId: null }).catch((error: unknown) => {
-                    console.error("프로젝트 작업 공간을 열지 못했습니다.", error);
-                  });
+                  openProjectWorkspace({ mode: "create", projectId: null });
                 }}
                 actions={memo}
                 github={github}
@@ -291,7 +349,7 @@ export function App() {
           </div>
         </main>
 
-        <BottomNavigation activeTab={activeView} onChangeTab={setActiveView} />
+        <BottomNavigation activeTab={activeView} onChangeTab={tab => { setInlineWorkspace(null); setActiveView(tab); }} />
 
         <button
           type="button"
@@ -300,10 +358,12 @@ export function App() {
           aria-label="빠른 입력 열기"
           title="빠른 입력"
         >
-          <Command className="h-5 w-5" aria-hidden="true" />
+          <CaptureIcon className="h-5 w-5" aria-hidden="true" />
+          {!getPlatformCapabilities().isIOS && <span className="text-sm font-semibold">빠른 입력</span>}
         </button>
 
         <QuickCapturePanel
+          ready={memo.isReady}
           isOpen={quickCapture.isOpen}
           mode={quickCapture.mode}
           shortcutStatus={quickCapture.shortcutStatus}
@@ -311,6 +371,10 @@ export function App() {
           onModeChange={quickCapture.setMode}
           onSave={quickCapture.saveDraft}
         />
+        {homeTask && memo.actionActions && <ActionDetailDialog key={homeTask.id} task={homeTask}
+          pending={snapshot.syncState?.pending.find(item => item.collection === "tasks" && item.id === homeTask.id)}
+          onUpdateDetails={memo.updateTaskDetails} onSkipOccurrence={memo.skipTaskOccurrence} onToggle={memo.toggleTask}
+          actions={memo.actionActions} onClose={() => setHomeAction(null)} onDelete={memo.deleteTask} onSync={memo.manualSync} />}
       </div>
     </div>
   );

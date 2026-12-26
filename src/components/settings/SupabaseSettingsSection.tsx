@@ -12,9 +12,9 @@ import {
 import type {
   RuntimeConfig,
   SupabaseConfigInput,
-} from "../../lib/config/runtimeConfig";
-import { isManagedSupabaseConfig } from "../../lib/config/runtimeConfig";
-import type { SyncStatus } from "../../lib/sync/syncTypes";
+} from "@personal-os/platform/config";
+import { isManagedSupabaseConfig } from "@personal-os/platform/config";
+import type { SyncStatus } from "@personal-os/data/sync";
 import { getSyncStatusDescription, getSyncStatusLabel } from "../syncStatusPresentation";
 
 interface SupabaseSettingsSectionProps {

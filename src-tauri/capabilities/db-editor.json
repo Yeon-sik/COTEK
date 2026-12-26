@@ -5,6 +5,7 @@
   "windows": ["db-editor"],
   "permissions": [
     "core:default",
+    "core:window:allow-close",
     "allow-db-editor-pat-status",
     "allow-db-editor-save-pat",
     "allow-db-editor-verify-pat",

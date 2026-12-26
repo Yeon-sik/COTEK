@@ -1,8 +1,8 @@
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import type { RuntimeConfig } from "../../lib/config/runtimeConfig";
-import type { SyncStatus } from "../../lib/sync/syncTypes";
+import type { RuntimeConfig } from "@personal-os/platform/config";
+import type { SyncStatus } from "@personal-os/data/sync";
 import { SupabaseSettingsSection } from "./SupabaseSettingsSection";
 
 const syncStatus: SyncStatus = {

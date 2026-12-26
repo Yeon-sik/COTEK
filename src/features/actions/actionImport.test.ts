@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ACTION_IMPORT_EXAMPLE } from "./actionExample";
 import { applyImportedTasks, parseActionImport, prepareImport, editAction } from "./actionImport";
-import { actionRolesOnDate, firstActionDate } from "./actionCalendar";
-import { exactInstant } from "./actionTime";
-import { actionId } from "./actionIdentity";
-import { createEmptySnapshot } from "../../lib/storage/storageAdapter";
-import { taskFromRow, taskToRow } from "../../lib/sync/supabase/mappers";
-import { getCalendarMarkers, getRecordsForDate } from "../records/recordAggregation";
-import { makeTask } from "../../lib/sync/supabase/testFixtures";
+import { actionRolesOnDate, firstActionDate } from "@personal-os/domain/action-calendar";
+import { exactInstant } from "@personal-os/domain/action-time";
+import { actionId } from "@personal-os/domain/action-identity";
+import { createEmptySnapshot } from "@personal-os/data/storage";
+import { taskFromRow, taskToRow, makeTask } from "@personal-os/data/testing";
+import { getCalendarMarkers, getRecordsForDate } from "@personal-os/data/records";
 
 describe("action import contract and calendar", () => {
   it("imports registration and exam separately and preserves null end time", async () => {

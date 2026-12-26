@@ -7,8 +7,8 @@ import type {
   WeightRecord,
 } from "../../types";
 import { getFitnessSummary } from "./fitnessSummary";
-import { formatSharedWorkoutLabels } from "./sharedWorkoutSummaries";
-import type { FitnessNutritionSummaryV1 } from "./fitnessNutritionContract";
+import { formatSharedWorkoutLabels } from "@personal-os/data/shared-workouts";
+import type { FitnessNutritionSummaryV1 } from "@personal-os/data/fitness-nutrition";
 
 const auditFields = {
   createdAt: "2026-07-08T01:00:00.000Z",

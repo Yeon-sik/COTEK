@@ -34,7 +34,7 @@ import {
   updateProjectIdea,
   updateProjectMilestone,
 } from "./devControlService";
-import { normalizeGitHubCommitForStorage } from "../../lib/dataTrust/projectGitHubIdentity";
+import { normalizeGitHubCommitForStorage } from "@personal-os/domain/project-github";
 
 const DEVICE_ID = "device-a";
 

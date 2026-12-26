@@ -1,5 +1,5 @@
 import type { Task } from "../../types";
-import { formatKoreanDate } from "../fitness/fitnessDate";
+import { formatKoreanDate } from "@personal-os/domain/dates";
 import { formatMetric } from "../fitness/stats/fitnessStats";
 
 // 기록 수정 시각을 일별 목록에 맞는 짧은 시간 형식으로 바꿉니다.

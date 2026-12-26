@@ -1,4 +1,4 @@
-import type { SyncStatus } from "../lib/sync/syncTypes";
+import type { SyncStatus } from "@personal-os/data/sync";
 
 const labels: Record<SyncStatus["mode"], string> = {
   "local-only": "로컬 저장",

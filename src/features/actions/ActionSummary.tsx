@@ -1,6 +1,6 @@
 import type { Task } from "../../types";
-import { ACTION_LABELS, normalizeActionFields } from "./actionModel";
-import { actionStateLabel } from "./actionCalendar";
+import { ACTION_LABELS, normalizeActionFields } from "@personal-os/domain/actions";
+import { actionStateLabel } from "@personal-os/domain/action-calendar";
 
 export function ActionSummary({ task }: { task: Task }) {
   const a = normalizeActionFields(task);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { FolderOpen, RefreshCw, Save } from "lucide-react";
+import { getPlatformCapabilities } from "@personal-os/platform/capabilities";
 
 import type { KnowledgeVaultRuntime } from "../../features/knowledge-vault/useKnowledgeVaultRuntime";
 
@@ -17,6 +18,7 @@ export function KnowledgeVaultSettingsSection({
   }, [vault.config.vaultPath]);
 
   const supported = vault.config.supported;
+  const pickerOnly = getPlatformCapabilities().isIOS;
 
   async function savePath() {
     if (!pathDraft.trim()) {
@@ -70,7 +72,7 @@ export function KnowledgeVaultSettingsSection({
 
       {supported ? (
         <div className="mt-3 grid gap-2">
-          <label className="grid gap-1 text-[11px] font-medium text-slate-600 dark:text-neutral-300">
+          {!pickerOnly && <label className="grid gap-1 text-[11px] font-medium text-slate-600 dark:text-neutral-300">
             <span>보관함 절대 경로</span>
             <input
               value={pathDraft}
@@ -78,14 +80,14 @@ export function KnowledgeVaultSettingsSection({
               placeholder="C:\\Users\\name\\Documents\\Knowledge"
               className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 outline-none focus:border-teal-600 dark:border-neutral-800 dark:bg-black dark:text-neutral-100"
             />
-          </label>
+          </label>}
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={isSaving} onClick={() => void choosePath()} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-900">
               <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" /> 폴더 선택
             </button>
-            <button type="button" disabled={isSaving} onClick={() => void savePath()} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-teal-700 px-3 text-xs font-medium text-white hover:bg-teal-600 disabled:opacity-50">
+            {!pickerOnly && <button type="button" disabled={isSaving} onClick={() => void savePath()} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-teal-700 px-3 text-xs font-medium text-white hover:bg-teal-600 disabled:opacity-50">
               <Save className="h-3.5 w-3.5" aria-hidden="true" /> 경로 저장
-            </button>
+            </button>}
             <button type="button" disabled={vault.isReconciling || isSaving || !vault.config.vaultPath} onClick={() => void vault.reconcile()} className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-900">
               <RefreshCw className={`h-3.5 w-3.5 ${vault.isReconciling ? "animate-spin" : ""}`} aria-hidden="true" /> 문서 갱신
             </button>
@@ -95,7 +97,7 @@ export function KnowledgeVaultSettingsSection({
           {vault.isReconciling ? <p className="text-[11px] text-slate-500 dark:text-neutral-400">홈 문서를 갱신하는 중입니다…</p> : null}
         </div>
       ) : (
-        <p className="mt-3 text-[11px] text-slate-500 dark:text-neutral-400">현재 실행 환경에서는 데스크톱 지식 보관함 기능을 사용할 수 없습니다.</p>
+        <p className="mt-3 text-[11px] text-slate-500 dark:text-neutral-400">지식 보관함 폴더는 Windows 또는 iOS 앱에서 연결할 수 있습니다.</p>
       )}
       {formError || vault.error ? <p role="alert" className="mt-2 rounded border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] text-rose-700 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">{formError ?? vault.error}</p> : null}
     </section>

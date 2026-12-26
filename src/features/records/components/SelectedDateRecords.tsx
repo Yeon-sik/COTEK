@@ -1,3 +1,4 @@
+import { isPersonal } from "../../../app/edition";
 import {
   CalendarDays,
   CheckSquare,
@@ -7,23 +8,23 @@ import {
   StickyNote,
 } from "lucide-react";
 import type { MealRecord, WeightRecord } from "../../../types";
-import type { FitnessNutritionSummaryV1 } from "../../fitness-summary/fitnessNutritionContract";
+import type { FitnessNutritionSummaryV1 } from "@personal-os/data/fitness-nutrition";
 import { formatNutritionMetric } from "../../fitness-summary/FitnessNutritionCard";
-import { formatSharedWorkoutLabels, type SharedWorkoutSummary } from "../../fitness-summary/sharedWorkoutSummaries";
+import { formatSharedWorkoutLabels, type SharedWorkoutSummary } from "@personal-os/data/shared-workouts";
 import {
   BACKFILL_LABEL,
   hasBackfillMetadata,
   isFutureLocalDate,
   isPastLocalDate,
-} from "../../../lib/dataTrust/backfillMetadata";
-import { formatKoreanDate } from "../../fitness/fitnessDate";
+} from "@personal-os/domain/backfill";
+import { formatKoreanDate } from "@personal-os/domain/dates";
 import { formatMetric } from "../../fitness/stats/fitnessStats";
 import { getPlainTextFromNoteContent } from "../../notes/noteService";
-import type { DateRecords } from "../recordAggregation";
+import type { DateRecords } from "@personal-os/data/records";
 import { formatRecordTime, formatTaskDueLabel } from "../recordDisplayFormatters";
 import { DailyItem, DailySection, DeleteItemButton } from "./DailyRecordSection";
 import { MarkerLegend } from "./RecordMarkerLegend";
-import { actionRolesOnDate, ROLE_LABELS } from "../../actions/actionCalendar";
+import { actionRolesOnDate, ROLE_LABELS } from "@personal-os/domain/action-calendar";
 import { ActionSummary } from "../../actions/ActionSummary";
 
 interface SelectedDateRecordsProps {
@@ -127,10 +128,10 @@ export function SelectedDateRecords({
   const totalSelectedRecords =
     records.notes.length +
     records.tasks.length +
-    records.workoutRecords.length +
+    (isPersonal ? records.workoutRecords.length +
     records.mealRecords.length +
     (records.fitnessNutritionSummary?.mealCount ?? 0) +
-    records.weightRecords.length;
+    records.weightRecords.length : 0);
 
   return (
     <div className="rounded-md border border-slate-300 bg-white p-3 dark:border-neutral-800 dark:bg-black">
@@ -144,7 +145,7 @@ export function SelectedDateRecords({
               ? "지난 날짜의 새 기록은 누락 보강으로만 추가합니다."
               : selectedDateIsFuture
                 ? "미래 날짜에는 실제 수행 기록을 추가하지 않습니다."
-                : "메모, 할 일, Fitness 소유 요약을 모았습니다."}
+                : isPersonal ? "메모, 할 일, Fitness 소유 요약을 모았습니다." : "선택한 날짜의 메모와 할 일입니다."}
           </p>
         </div>
         <div className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 dark:border-neutral-800 dark:bg-black dark:text-neutral-200">
@@ -218,14 +219,17 @@ export function SelectedDateRecords({
               actions={<DeleteItemButton label="할 일 삭제" onDelete={() => onDeleteTask(task.id)} />}
             >
               <div className="flex min-w-0 items-center gap-2">
-                <input
+                {task.skippedAt ? <button type="button" onClick={() => onToggleTask(task.id)}
+                  className="min-h-11 shrink-0 rounded-md border border-slate-300 px-2 text-xs font-medium dark:border-neutral-700">
+                  건너뛰기 취소
+                </button> : <input
                   type="checkbox"
                   checked={task.isDone}
                   disabled={task.registrationState === "CANDIDATE"}
                   onChange={() => onToggleTask(task.id)}
                   className="h-4 w-4 shrink-0 rounded border-slate-300 text-teal-700"
                   aria-label="할 일 완료 전환"
-                />
+                />}
                 <div
                   className={
                     task.isDone
@@ -237,7 +241,7 @@ export function SelectedDateRecords({
                 </div>
               </div>
               <div className="mt-1 text-xs text-slate-500 dark:text-neutral-400">
-                {task.isDone ? "완료" : formatTaskDueLabel(task)}
+                {task.skippedAt ? "이번 회차 건너뜀" : task.isDone ? "완료" : formatTaskDueLabel(task)}
               </div>
               <p className="mt-1 text-xs font-semibold text-teal-800 dark:text-teal-300">{actionRolesOnDate(task, selectedDate).map(role => ROLE_LABELS[role]).join(" · ")}</p>
               <ActionSummary task={task} />
@@ -246,6 +250,7 @@ export function SelectedDateRecords({
           ))}
         </DailySection>
 
+        {isPersonal && <>
         <DailySection
           title="운동 요약"
           count={records.workoutRecords.length}
@@ -287,6 +292,7 @@ export function SelectedDateRecords({
             <ReadOnlyWeight key={record.id} record={record} />
           ))}
         </DailySection>
+        </>}
       </div>
     </div>
   );

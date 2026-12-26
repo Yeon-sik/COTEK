@@ -1,3 +1,4 @@
+import { getPlatformCapabilities } from "@personal-os/platform/capabilities";
 import {
   AlertCircle,
   Check,
@@ -663,6 +664,7 @@ function RowInspector({
 
 export function DbEditorApp() {
   const editor = useDbEditor();
+  const [closeError, setCloseError] = useState("");
   const {
     projects,
     schemas,
@@ -694,8 +696,12 @@ export function DbEditorApp() {
   }, [editor.loadProjects, patVerified, resources.projects.status]);
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-slate-100 text-slate-900 dark:bg-black dark:text-neutral-100">
+    <div className="os-db-editor flex h-full min-h-0 w-full flex-col bg-slate-100 text-slate-900 dark:bg-black dark:text-neutral-100">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-300 bg-white px-5 py-4 dark:border-neutral-800 dark:bg-neutral-950">
+        {getPlatformCapabilities().isIOS && <button type="button" className="min-h-11 px-3"
+          onClick={() => void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().close())
+            .catch(() => setCloseError("편집기 창을 닫지 못했습니다."))}>편집기 닫기</button>}
+        {closeError && <p role="alert">{closeError}</p>}
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-teal-700 text-white dark:bg-teal-500 dark:text-black">
             <Database className="h-5 w-5" aria-hidden="true" />
@@ -827,7 +833,7 @@ export function DbEditorApp() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <Database className="h-4 w-4 text-teal-700 dark:text-teal-300" aria-hidden="true" />
-                    <h2 className="text-sm font-semibold">접근 가능한 프로젝트</h2>
+                    <h2 className="text-sm font-semibold">이 빌드에서 허용한 프로젝트</h2>
                     {resources.projects.status === "loading" ? (
                       <LoadingLabel label="조회 중" />
                     ) : null}
@@ -847,7 +853,8 @@ export function DbEditorApp() {
                 </div>
                 {resources.projects.status === "ready" && projects.length === 0 ? (
                   <p className="mt-3 text-xs text-slate-500 dark:text-neutral-400">
-                    이 PAT로 접근 가능한 프로젝트가 없습니다.
+                    이 PAT로 열 수 있는 허용 프로젝트가 없습니다. 허용 목록은 앱을
+                    빌드할 때 COTEK_DB_EDITOR_PROJECTS로 지정합니다.
                   </p>
                 ) : (
                   <select

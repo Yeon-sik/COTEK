@@ -1,8 +1,11 @@
-import { FormEvent, useState } from "react";
+import type { FormEvent } from "react";
 import { CheckSquare, Plus } from "lucide-react";
 import type { BackfillInput } from "../../../types";
+import { preventComposingSubmit } from "../../quick-capture/quickInputKeys";
 
 interface QuickActionTaskListProps {
+  draft: string;
+  setDraft: (draft: string) => void;
   backfillInput?: BackfillInput;
   selectedDate: string;
   onAddTask: (
@@ -15,12 +18,12 @@ interface QuickActionTaskListProps {
 }
 
 export function QuickActionTaskList({
+  draft,
+  setDraft,
   backfillInput,
   selectedDate,
   onAddTask,
 }: QuickActionTaskListProps) {
-  const [draft, setDraft] = useState("");
-
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -45,6 +48,8 @@ export function QuickActionTaskList({
         <input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={preventComposingSubmit}
+          aria-label="추가할 할 일"
           className="h-9 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 dark:border-neutral-800 dark:bg-black dark:text-neutral-100 dark:placeholder:text-neutral-500"
           placeholder="이 날짜에 할 일 추가"
         />

@@ -1,3 +1,4 @@
+import { isPersonal } from "../app/edition";
 import { RECORD_SECTION_LABELS, type RecordSection } from "../app/navigation";
 
 interface RecordNavigationProps {
@@ -5,7 +6,7 @@ interface RecordNavigationProps {
   onChangeSection: (section: RecordSection) => void;
 }
 
-const sections: RecordSection[] = ["all", "memo", "tasks", "fitness"];
+const sections: RecordSection[] = isPersonal ? ["all", "memo", "tasks", "fitness"] : ["all", "memo", "tasks"];
 
 export function RecordNavigation({ activeSection, onChangeSection }: RecordNavigationProps) {
   return (

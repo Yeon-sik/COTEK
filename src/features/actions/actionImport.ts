@@ -1,9 +1,16 @@
 import type { LocalDataSnapshot, Task } from "../../types";
-import { ACTION_KINDS, type TaskActionFields, type RegistrationState } from "../../types/action";
-import { createTask, getNextOrderIndex } from "../tasks/taskService";
-import { ACTION_DEFAULTS, normalizeActionFields, sameActionContent, nextTaskTimestamp } from "./actionModel";
-import { validDate, validTime, validTimeZone, exactInstant } from "./actionTime";
-import { actionId } from "./actionIdentity";
+import {
+  ACTION_KINDS,
+  ACTION_DEFAULTS,
+  normalizeActionFields,
+  sameActionContent,
+  nextTaskTimestamp,
+  type TaskActionFields,
+  type RegistrationState,
+} from "@personal-os/domain/actions";
+import { createTask, getNextOrderIndex } from "@personal-os/domain/tasks";
+import { validDate, validTime, validTimeZone, exactInstant } from "@personal-os/domain/action-time";
+import { actionId } from "@personal-os/domain/action-identity";
 
 export const ACTION_IMPORT_VERSION = "personal-os.action-import.v1";
 export interface ImportIssue { code: string; fieldPath: string; message: string }

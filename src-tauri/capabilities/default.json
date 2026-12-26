@@ -14,7 +14,23 @@
     "notification:allow-cancel",
     "allow-deadline-exact-alarm-status",
     "allow-deadline-open-exact-alarm-settings",
+    "allow-soma-login",
+    "allow-soma-profile",
+    "allow-soma-sign-out",
+    "allow-soma-cloud-profile",
+    "allow-soma-cloud-options",
+    "allow-soma-cloud-login",
+    "allow-soma-cloud-request-code",
+    "allow-soma-cloud-invite",
+    "allow-soma-cloud-request-link",
+    "allow-soma-cloud-confirm-link",
+    "allow-soma-cloud-logout",
+    "allow-soma-cloud-sync",
+    "allow-soma-cloud-load",
+    "allow-soma-cloud-save",
     "allow-load-runtime-config",
+    "allow-load-local-snapshot",
+    "allow-save-local-snapshot",
     "allow-load-persisted-device",
     "allow-save-persisted-device",
     "allow-quick-capture-shortcut-status",
@@ -38,6 +54,7 @@
     "allow-github-disconnect",
     "allow-github-list-repositories",
     "allow-github-list-branches",
-    "allow-github-read-repository"
+    "allow-github-read-repository",
+    "allow-github-read-commit-history"
   ]
 }

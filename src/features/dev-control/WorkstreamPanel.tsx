@@ -1,3 +1,4 @@
+import { isPersonal } from "../../app/edition";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import type {
@@ -786,7 +787,7 @@ export function WorkstreamPanel({
                 ) : null}
               </Section>
 
-              <Section title="지식 문서">
+              {isPersonal && <Section title="지식 문서">
                 <form className="mb-2 flex flex-wrap gap-2" onSubmit={(event) => void submitKnowledgeDocument(event)}>
                   <input className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-2 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-950" placeholder="새 문서 제목" value={knowledgeTitle} onChange={(event) => setKnowledgeTitle(event.target.value)} />
                   <select className="rounded border border-slate-300 bg-transparent text-[10px] dark:border-neutral-700" value={knowledgeType} onChange={(event) => setKnowledgeType(event.target.value as KnowledgeDocumentType)}>
@@ -806,7 +807,7 @@ export function WorkstreamPanel({
                 </div>
                 {knowledgeError ? <p role="alert" className="mt-2 text-[11px] text-rose-700 dark:text-rose-300">{knowledgeError}</p> : null}
                 <p className="mt-2 text-[10px] text-slate-500 dark:text-neutral-400">워크스트림 문서는 참여 중인 모든 프로젝트 홈 문서에 관련 문서 링크로 표시됩니다.</p>
-              </Section>
+              </Section>}
             </>
           ) : null}
         </div>

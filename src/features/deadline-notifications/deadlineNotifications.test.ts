@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { ACTION_DEFAULTS } from "../actions/actionModel";
-import { makeTask } from "../../lib/sync/supabase/testFixtures";
-import { reconcileDeadlineNotifications as plan, type DeadlineSettings, type OwnedDeadlineNotification } from "./deadlinePlanner";
+import { ACTION_DEFAULTS } from "@personal-os/domain/actions";
+import { createTask } from "@personal-os/domain/tasks";
+import { makeTask } from "@personal-os/data/testing";
+import { reconcileDeadlineNotifications as plan, type DeadlineSettings, type OwnedDeadlineNotification } from "@personal-os/domain/deadlines";
 import { DEADLINE_REGISTRY_KEY, DeadlineStorage } from "./deadlineStorage";
 import { DeadlineScheduler, type DeadlineTransport, type PendingDeadlineNotification } from "./deadlineScheduler";
 
@@ -34,6 +35,11 @@ function harness() {
 }
 
 describe("derived deadline notification planner", () => {
+  it("schedules a newly entered manual task before the first storage reload", () => {
+    const fresh = createTask("예약 확인", 0, "local-device", "2027-01-04");
+    const result = plan([fresh], settings, "2026-12-31T00:00:00Z", "local-device", []);
+    expect(result.add.map(row => row.fireDate)).toEqual(["2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04"]);
+  });
   it("reserves D-3..D-day ahead of time but has no D-4 delivery", () => {
     const result = run();
     expect(result.add.map(row => row.fireDate)).toEqual(["2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04"]);

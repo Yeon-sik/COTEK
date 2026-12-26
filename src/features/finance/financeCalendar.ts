@@ -1,5 +1,5 @@
-import type { FinanceDailySummary } from "../../lib/sync/syncTypes";
-import { formatLocalDate, parseDateInput } from "../fitness/fitnessDate";
+import type { FinanceDailySummary } from "@personal-os/data/sync";
+import { formatLocalDate, parseDateInput } from "@personal-os/domain/dates";
 
 export type FinanceSummaryByDate = Record<string, FinanceDailySummary>;
 

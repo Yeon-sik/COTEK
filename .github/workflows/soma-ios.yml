@@ -1,0 +1,79 @@
+name: COTEK SOMA iOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feat/soma-*']
+    paths:
+      - '.github/workflows/soma-ios.yml'
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'scripts/**'
+      - 'packages/**'
+      - 'vite.config.ts'
+      - 'package*.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: soma-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  account-forms:
+    # Only synthetic enrolment against an ephemeral loopback fixture.
+    # The job receives no credentials or live project configuration.
+    if: github.event.repository.private == false
+    runs-on: xcode-27
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [personal, public]
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      COTEK_SOMA_PROJECT_REF: somaofflinebuildtest
+      SOMA_SIMULATOR_ONLY: '1'
+      EDITION: ${{ matrix.edition }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-ios
+      - name: Build the archived simulator app and open SOMA on iPhone
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          [[ "$(xcrun --sdk iphonesimulator --show-sdk-version)" == 27.* ]]
+          command -v xcodegen || brew install xcodegen
+          if [[ "$EDITION" == public ]]; then
+            cd "$(node scripts/stage-public.mjs "$RUNNER_TEMP/cotek-public")"
+          fi
+          npm ci
+          npm run setup:ios -- --ci
+          bash scripts/ios-smoke-fixtures/soma-smoke.sh
+      - name: Export only blank forms and the initial device screen
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          results=("$RUNNER_TEMP"/personal-os-smoke.*/soma-result.xcresult)
+          xcrun xcresulttool export attachments --path "${results[0]}" --output-path "$RUNNER_TEMP/ios-attachments"
+          python3 scripts/ios-smoke/export-screens.py "$RUNNER_TEMP/ios-attachments" "$RUNNER_TEMP/ios-screens"
+          for phase in somaLanding somaEmail somaInvite somaDevice; do
+            test -s "$RUNNER_TEMP/ios-screens/$phase.png"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soma-ios-${{ matrix.edition }}
+          path: ${{ runner.temp }}/ios-screens/soma*.png
+          retention-days: 7
+          if-no-files-found: error

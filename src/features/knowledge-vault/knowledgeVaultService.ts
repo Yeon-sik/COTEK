@@ -10,9 +10,9 @@ import type {
   WorkstreamAction,
   WorkstreamMilestone,
 } from "../../types";
-import { getPlatformCapabilities } from "../../lib/platform/capabilities";
-import { createEntityAuditFields } from "../../lib/dataTrust/backfillMetadata";
-import { createId } from "../../lib/storage/id";
+import { getPlatformCapabilities } from "@personal-os/platform/capabilities";
+import { createEntityAuditFields } from "@personal-os/domain/backfill";
+import { createId } from "@personal-os/domain/id";
 
 export const KNOWLEDGE_DOCUMENT_TYPES: KnowledgeDocumentType[] = [
   "IDEA",
@@ -61,6 +61,11 @@ const unsupportedConfig: KnowledgeVaultConfig = {
   supported: false,
   vaultPath: null,
 };
+
+function supportsVault(): boolean {
+  const { isIOS, isTauriDesktop } = getPlatformCapabilities();
+  return isIOS || isTauriDesktop;
+}
 
 function trimPathSegment(value: string): string {
   return value
@@ -461,7 +466,7 @@ async function invokeNative<T>(command: string, args?: Record<string, unknown>):
 }
 
 export async function loadKnowledgeVaultConfig(): Promise<KnowledgeVaultConfig> {
-  if (!getPlatformCapabilities().isTauriDesktop) return unsupportedConfig;
+  if (!supportsVault()) return unsupportedConfig;
   const result = await invokeNative<{ vaultPath: string | null }>(
     "knowledge_vault_get_config",
   );
@@ -469,8 +474,8 @@ export async function loadKnowledgeVaultConfig(): Promise<KnowledgeVaultConfig> 
 }
 
 export async function saveKnowledgeVaultPath(path: string): Promise<KnowledgeVaultConfig> {
-  if (!getPlatformCapabilities().isTauriDesktop) {
-    throw new Error("Knowledge Vault는 데스크톱 Tauri 앱에서만 사용할 수 있습니다.");
+  if (!supportsVault()) {
+    throw new Error("Knowledge Vault는 Windows 또는 iOS 앱에서 사용할 수 있습니다.");
   }
   const result = await invokeNative<{ vaultPath: string }>(
     "knowledge_vault_set_path",
@@ -480,8 +485,12 @@ export async function saveKnowledgeVaultPath(path: string): Promise<KnowledgeVau
 }
 
 export async function pickKnowledgeVaultPath(): Promise<string | null> {
-  if (!getPlatformCapabilities().isTauriDesktop) {
-    throw new Error("Knowledge Vault 폴더 선택은 데스크톱 Tauri 앱에서만 지원됩니다.");
+  if (getPlatformCapabilities().isIOS) {
+    const result = await invokeNative<{ vaultPath?: string }>("plugin:personal-mobile|pick_vault");
+    return result.vaultPath ?? null;
+  }
+  if (!supportsVault()) {
+    throw new Error("Knowledge Vault 폴더 선택은 Windows 또는 iOS 앱에서 지원됩니다.");
   }
   const { open } = await import("@tauri-apps/plugin-dialog");
   const result = await open({
@@ -495,8 +504,8 @@ export async function pickKnowledgeVaultPath(): Promise<string | null> {
 export async function createKnowledgeDocumentFile(
   input: KnowledgeDocumentFileInput,
 ): Promise<KnowledgeVaultOperationResult> {
-  if (!getPlatformCapabilities().isTauriDesktop) {
-    throw new Error("Knowledge Vault 파일 생성은 데스크톱 Tauri 앱에서만 지원됩니다.");
+  if (!supportsVault()) {
+    throw new Error("Knowledge Vault 파일 생성은 Windows 또는 iOS 앱에서 지원됩니다.");
   }
   return invokeNative<KnowledgeVaultOperationResult>(
     "knowledge_vault_create_document",
@@ -510,8 +519,8 @@ export async function createKnowledgeDocumentFile(
 export async function updateKnowledgeDocumentFile(
   input: KnowledgeDocumentMetadataInput,
 ): Promise<KnowledgeVaultOperationResult> {
-  if (!getPlatformCapabilities().isTauriDesktop) {
-    throw new Error("Knowledge Vault 파일 갱신은 데스크톱 Tauri 앱에서만 지원됩니다.");
+  if (!supportsVault()) {
+    throw new Error("Knowledge Vault 파일 갱신은 Windows 또는 iOS 앱에서 지원됩니다.");
   }
   return invokeNative<KnowledgeVaultOperationResult>(
     "knowledge_vault_update_document",
@@ -532,8 +541,8 @@ export async function writeGeneratedKnowledgeFile(
   relativePath: string,
   contents: string,
 ): Promise<KnowledgeVaultOperationResult> {
-  if (!getPlatformCapabilities().isTauriDesktop) {
-    throw new Error("Knowledge Vault projection은 데스크톱 Tauri 앱에서만 지원됩니다.");
+  if (!supportsVault()) {
+    throw new Error("Knowledge Vault projection은 Windows 또는 iOS 앱에서 지원됩니다.");
   }
   return invokeNative<KnowledgeVaultOperationResult>(
     "knowledge_vault_write_generated_file",
@@ -545,8 +554,8 @@ export async function moveKnowledgeVaultFile(
   currentRelativePath: string,
   nextRelativePath: string,
 ): Promise<KnowledgeVaultOperationResult> {
-  if (!getPlatformCapabilities().isTauriDesktop) {
-    throw new Error("Knowledge Vault 파일 이동은 데스크톱 Tauri 앱에서만 지원됩니다.");
+  if (!supportsVault()) {
+    throw new Error("Knowledge Vault 파일 이동은 Windows 또는 iOS 앱에서 지원됩니다.");
   }
   return invokeNative<KnowledgeVaultOperationResult>(
     "knowledge_vault_move_file",
@@ -557,8 +566,8 @@ export async function moveKnowledgeVaultFile(
 export async function openKnowledgeDocumentFile(
   relativePath: string,
 ): Promise<void> {
-  if (!getPlatformCapabilities().isTauriDesktop) {
-    throw new Error("Knowledge Vault 파일 열기는 데스크톱 Tauri 앱에서만 지원됩니다.");
+  if (!supportsVault()) {
+    throw new Error("Knowledge Vault 파일 열기는 Windows 또는 iOS 앱에서 지원됩니다.");
   }
   await invokeNative("knowledge_vault_open_file", { relativePath });
 }

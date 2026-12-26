@@ -1,3 +1,4 @@
+import { isPersonal } from "../../../app/edition";
 import {
   Activity,
   ChevronDown,
@@ -7,12 +8,12 @@ import {
 } from "lucide-react";
 import { useMemo } from "react";
 import type { LocalDataSnapshot } from "../../../types";
-import type { SyncStatus } from "../../../lib/sync/syncTypes";
+import type { SyncStatus } from "@personal-os/data/sync";
 import {
   BACKFILL_LABEL,
   hasBackfillMetadata,
-} from "../../../lib/dataTrust/backfillMetadata";
-import { formatKoreanDate } from "../../fitness/fitnessDate";
+} from "@personal-os/domain/backfill";
+import { formatKoreanDate } from "@personal-os/domain/dates";
 import { formatNutritionMetric } from "../../fitness-summary/FitnessNutritionCard";
 import { formatMetric } from "../../fitness/stats/fitnessStats";
 import {
@@ -23,7 +24,7 @@ import {
   getRecordsForDate,
   getWeightRecordsForDisplay,
   getWeightSeries,
-} from "../recordAggregation";
+} from "@personal-os/data/records";
 import { useChartInteraction } from "../hooks/useChartInteraction";
 import {
   BarSeries,
@@ -111,6 +112,7 @@ export function RecordsOverview({
     ? snapshot.tasks.filter(
         (task) =>
           task.deletedAt === null &&
+          !task.skippedAt &&
           task.plannedDate === activeProductivityPoint.date &&
           !hasBackfillMetadata(task),
       )
@@ -207,7 +209,7 @@ export function RecordsOverview({
       <div className="grid gap-2 border-t border-slate-200 p-3 dark:border-neutral-800">
         <p className="text-xs text-slate-500 dark:text-neutral-400">
           {productivityDetail} · 할 일 완료율은 {BACKFILL_LABEL}을 제외합니다.
-          식사·체중 흐름에는 누락 보강을 포함합니다.
+          {isPersonal && "식사·체중 흐름에는 누락 보강을 포함합니다."}
         </p>
         <ChartCard
           title="할 일 완료 흐름"
@@ -229,6 +231,7 @@ export function RecordsOverview({
             toneClassName="bg-sky-500"
           />
         </ChartCard>
+        {isPersonal && <>
         <ChartCard
           title="칼로리 / 단백질"
           icon={Salad}
@@ -261,6 +264,7 @@ export function RecordsOverview({
             values={weightSeries.map((point) => point.weightKg)}
           />
         </ChartCard>
+        </>}
       </div>
     </details>
   );

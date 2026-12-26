@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
-import { createBackfillInput } from "../../../lib/dataTrust/backfillMetadata";
+import { createBackfillInput } from "@personal-os/domain/backfill";
 import type { BackfillInput } from "../../../types";
-import { formatKoreanDate } from "../../fitness/fitnessDate";
+import { formatKoreanDate } from "@personal-os/domain/dates";
 import {
   QuickActionModeTabs,
   type QuickActionSection,
 } from "./QuickActionModeTabs";
 import { QuickActionMemoEditor } from "./QuickActionMemoEditor";
 import { QuickActionTaskList } from "./QuickActionTaskList";
+import { isComposingKey } from "../../quick-capture/quickInputKeys";
 
 interface QuickActionOverlayProps {
   isBackfill?: boolean;
@@ -42,6 +43,9 @@ export function QuickActionOverlay({
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [activeSection, setActiveSection] =
     useState<QuickActionSection>("task");
+  // Switching tabs unmounts the inactive form. Keep both drafts for this dialog.
+  const [taskDraft, setTaskDraft] = useState("");
+  const [memoDraft, setMemoDraft] = useState({ title: "", content: "" });
   const backfillInput = isBackfill ? createBackfillInput() : undefined;
   const actionTitle = isBackfill ? "누락 보강" : "빠른 기록";
   const actionDescription = isBackfill
@@ -57,6 +61,7 @@ export function QuickActionOverlay({
   }, []);
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (isComposingKey(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       onClose();
@@ -137,6 +142,8 @@ export function QuickActionOverlay({
 
         {activeSection === "task" ? (
           <QuickActionTaskList
+            draft={taskDraft}
+            setDraft={setTaskDraft}
             backfillInput={backfillInput}
             selectedDate={selectedDate}
             onAddTask={onAddTask}
@@ -144,6 +151,8 @@ export function QuickActionOverlay({
         ) : null}
         {activeSection === "memo" ? (
           <QuickActionMemoEditor
+            draft={memoDraft}
+            setDraft={setMemoDraft}
             backfillInput={backfillInput}
             selectedDate={selectedDate}
             onAddNote={onAddNote}

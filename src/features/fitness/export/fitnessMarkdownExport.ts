@@ -5,9 +5,9 @@ import type {
 import {
   BACKFILL_LABEL,
   hasBackfillMetadata,
-} from "../../../lib/dataTrust/backfillMetadata";
-import { formatKoreanDate, isWithinDateRange } from "../fitnessDate";
-import { formatSharedWorkoutLabels, type SharedWorkoutSummary } from "../../fitness-summary/sharedWorkoutSummaries";
+} from "@personal-os/domain/backfill";
+import { formatKoreanDate, isWithinDateRange } from "@personal-os/domain/dates";
+import { formatSharedWorkoutLabels, type SharedWorkoutSummary } from "@personal-os/data/shared-workouts";
 import { calculateFitnessStats, formatMetric } from "../stats/fitnessStats";
 
 interface FitnessExportInput {

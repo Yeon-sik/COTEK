@@ -1,0 +1,91 @@
+name: PersonalOSSmoke
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    GENERATE_INFOPLIST_FILE: YES
+    SWIFT_VERSION: "5.0"
+    PARITY_PRODUCT_NAME: PersonalOSWebHost
+targets:
+  SmokeHost:
+    type: application
+    platform: iOS
+    sources: [Host]
+    info:
+      path: Generated/SmokeHost-Info.plist
+      properties:
+        CFBundleDisplayName: Personal OS Fixtures
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Fixture
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).FixtureSceneDelegate
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.yeonsik.smokehost
+      GENERATE_INFOPLIST_FILE: NO
+  SmokeTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: SmokeHost
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.yeonsik.smoketests
+      TEST_TARGET_NAME: SmokeHost
+      IPHONEOS_DEPLOYMENT_TARGET: "27.0"
+  AppIntentTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [IntentTests]
+    dependencies:
+      - target: SmokeHost
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.yeonsik.appintenttests
+      TEST_TARGET_NAME: SmokeHost
+      IPHONEOS_DEPLOYMENT_TARGET: "27.0"
+  ProductWebHost:
+    type: application
+    platform: iOS
+    sources: [Host]
+    settings:
+      PRODUCT_NAME: $(PARITY_PRODUCT_NAME)
+      ENABLE_DEBUG_DYLIB: NO
+      PRODUCT_BUNDLE_IDENTIFIER: com.yeonsik.note
+  ProductWebTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: WebTests
+        excludes: ["*.js"]
+      - path: WebTests/flows.js
+        buildPhase: resources
+    dependencies:
+      - target: ProductWebHost
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.yeonsik.note.webtests
+      TEST_HOST: $(BUILT_PRODUCTS_DIR)/$(PARITY_PRODUCT_NAME).app/$(PARITY_PRODUCT_NAME)
+      BUNDLE_LOADER: $(TEST_HOST)
+schemes:
+  ProductWebSmoke:
+    build:
+      targets:
+        ProductWebHost: all
+        ProductWebTests: [test]
+    test:
+      targets: [ProductWebTests]
+  PersonalOSSmoke:
+    build:
+      targets:
+        SmokeHost: all
+        SmokeTests: [test]
+    test:
+      targets: [SmokeTests]
+  AppIntentSmoke:
+    build:
+      targets:
+        SmokeHost: all
+        AppIntentTests: [test]
+    test:
+      targets: [AppIntentTests]

@@ -4,10 +4,13 @@ import {
   HardDrive,
   Monitor,
   RefreshCw,
+  Smartphone,
 } from "lucide-react";
+import { getPlatformCapabilities } from "@personal-os/platform/capabilities";
 import { APP_TAB_LABELS, type AppTab } from "../app/navigation";
 import type { Device } from "../types";
-import type { SyncStatus } from "../lib/sync/syncTypes";
+import { useSoma } from "../features/soma/access";
+import type { SyncStatus } from "@personal-os/data/sync";
 import { getSyncStatusDescription, getSyncStatusLabel } from "./syncStatusPresentation";
 
 export type SaveState = "idle" | "saving" | "saved" | "error";
@@ -65,6 +68,9 @@ export function HeaderBar({
   syncStatus,
   saveState,
 }: HeaderBarProps) {
+  const ios = getPlatformCapabilities().isIOS;
+  const soma = useSoma();
+  const DeviceIcon = ios ? Smartphone : Monitor;
   const SyncIcon =
     syncStatus.mode === "offline" || syncStatus.mode === "local-only"
       ? CloudOff
@@ -76,26 +82,28 @@ export function HeaderBar({
     <header className="os-context-bar shrink-0 px-3 pb-2">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="truncate text-sm font-semibold tracking-normal text-slate-950 dark:text-neutral-50">
-            Personal OS
+          <h1 className="os-screen-title truncate text-sm font-semibold tracking-normal text-slate-950 dark:text-neutral-50">
+            {ios && activeView !== "home" ? APP_TAB_LABELS[activeView] : "COTEK"}
           </h1>
-          <p className="truncate text-[11px] text-slate-500 dark:text-neutral-400">
+          {!ios && <p className="truncate text-[11px] text-slate-500 dark:text-neutral-400">
             {viewDescriptions[activeView]}
-          </p>
+          </p>}
         </div>
 
-        <span className="shrink-0 text-xs font-medium text-slate-500 dark:text-neutral-400">
+        {soma && <button type="button" className="ml-auto flex min-h-10 min-w-0 items-center gap-1.5 rounded-lg border border-teal-600/30 px-3 text-xs font-semibold text-teal-800 dark:text-teal-300"
+          data-soma-open="" onClick={soma.open}><Cloud size={15} aria-hidden /><span className="truncate">{soma.login ? "SOMA · " + soma.login : "SOMA 로그인"}</span></button>}
+        {!ios && <span className="shrink-0 text-xs font-medium text-slate-500 dark:text-neutral-400">
           {APP_TAB_LABELS[activeView]}
-        </span>
+        </span>}
       </div>
 
-      <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+      <div className="os-device-status mt-2 grid grid-cols-3 gap-2 text-[11px]">
         <div className="flex h-8 min-w-0 items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 text-slate-700 dark:border-neutral-800 dark:bg-black dark:text-neutral-300">
-          <Monitor
+          <DeviceIcon
             className="h-4 w-4 shrink-0 text-teal-700 dark:text-teal-300"
             aria-hidden="true"
           />
-          <span className="min-w-0 truncate">
+          <span className="min-w-0 truncate" title={device?.name}>
             {device?.name ?? "기기 확인 중"}
           </span>
         </div>
@@ -105,7 +113,7 @@ export function HeaderBar({
             className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300"
             aria-hidden="true"
           />
-          <span className="min-w-0 truncate">{getSaveLabel(saveState)}</span>
+          <span role="status" className="min-w-0 truncate">{getSaveLabel(saveState)}</span>
         </div>
 
         <div

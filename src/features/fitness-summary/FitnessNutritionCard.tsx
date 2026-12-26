@@ -1,4 +1,4 @@
-import type { FitnessNutritionSummaryV1 } from "./fitnessNutritionContract";
+import type { FitnessNutritionSummaryV1 } from "@personal-os/data/fitness-nutrition";
 
 export function formatNutritionMetric(value: number | null | undefined): string {
   return value == null ? "미확인" : value.toLocaleString("ko-KR", { maximumFractionDigits: 1 });

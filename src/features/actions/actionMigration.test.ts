@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { makeTask } from "../../lib/sync/supabase/testFixtures";
-import { taskToRow } from "../../lib/sync/supabase/mappers";
-import { ACTION_DEFAULTS } from "./actionModel";
+import { makeTask, taskToRow } from "@personal-os/data/testing";
+import { ACTION_DEFAULTS } from "@personal-os/domain/actions";
 
 const owner = "00000000-0000-4000-8000-000000000001";
 const other = "00000000-0000-4000-8000-000000000002";

@@ -1,0 +1,227 @@
+/* The main window uses a real UITabBar. These rules style its shared WebKit content. */
+:root[data-platform="ios"] {
+  font: -apple-system-body;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --ios-canvas: #f2f2f7;
+  --ios-surface: #fff;
+  --ios-label: #161619;
+  --ios-secondary: #57575f;
+  --ios-segment: #e5e5ea;
+  --ios-separator: #c6c6c8;
+  --ios-action: #0061cc;
+  --os-bottom-navigation-height: 68px;
+  background: var(--ios-canvas);
+}
+
+:root[data-platform="ios"].dark {
+  --ios-canvas: #000;
+  --ios-surface: #1c1c1e;
+  --ios-label: #f5f5f7;
+  --ios-secondary: #aeaeb2;
+  --ios-segment: #2c2c2e;
+  --ios-separator: #48484a;
+  --ios-action: #76b8ff;
+}
+
+/* Scale the compact labels from the shared layout with the user's Dynamic Type size. */
+[data-platform="ios"] :is([class~="text-[9px]"], [class~="text-[10px]"]) { font-size: .71rem; }
+[data-platform="ios"] [class~="text-[11px]"] { font-size: .76rem; }
+
+[data-platform="ios"] .personal-os-shell,
+[data-platform="ios"] .personal-os-shell > div {
+  background: var(--ios-canvas);
+  border-inline: 0;
+  box-shadow: none;
+}
+
+[data-platform="ios"] .os-context-bar {
+  background: var(--ios-canvas);
+  border: 0;
+  padding: calc(var(--app-safe-top) + .45rem) 1rem .45rem;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-platform="ios"] .os-screen-title {
+  font-size: 1.9rem;
+  line-height: 1.12;
+  letter-spacing: -.035em;
+  font-weight: 700;
+  white-space: normal;
+  color: var(--ios-label);
+}
+
+[data-platform="ios"] .os-device-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .2rem .8rem;
+  font-size: .74rem;
+}
+
+[data-platform="ios"] .os-device-status > div {
+  height: auto;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+[data-platform="ios"] .os-main { padding: .45rem .85rem 0; }
+[data-platform="ios"] .os-home section[aria-labelledby] { border-radius: 1rem; }
+[data-platform="ios"] .os-home section[aria-labelledby]:not([aria-labelledby="home-today-heading"]) {
+  border: 0;
+  background: var(--ios-surface);
+}
+
+[data-platform="ios"] .os-db-editor { background: var(--ios-canvas); }
+[data-platform="ios"] .os-db-editor > header {
+  padding: calc(var(--app-safe-top) + .35rem) max(.85rem, var(--app-safe-right)) .55rem max(.85rem, var(--app-safe-left));
+  background: var(--ios-surface);
+  border-color: var(--ios-separator);
+}
+[data-platform="ios"] .os-db-editor > main {
+  padding: .75rem max(.75rem, var(--app-safe-right)) max(.75rem, var(--app-safe-bottom)) max(.75rem, var(--app-safe-left));
+}
+
+[data-platform="ios"] .os-main button,
+[data-platform="ios"] .os-db-editor button,
+[data-platform="ios"] [role="dialog"] button { min-height: 44px; }
+
+[data-platform="ios"] :is(input:not([type="checkbox"], [type="radio"]), textarea, select, [contenteditable="true"]) {
+  font-size: max(16px, 1rem);
+}
+
+[data-platform="ios"] .os-settings,
+[data-platform="ios"] .os-settings-groups {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+[data-platform="ios"] .os-settings-heading,
+[data-platform="ios"] .os-record-intro { display: none; }
+
+[data-platform="ios"] .os-settings-groups {
+  padding-bottom: 3.75rem;
+  scroll-padding-block: .5rem 3.75rem;
+}
+
+[data-platform="ios"] .os-settings-groups > section {
+  border: 0;
+  border-radius: 1rem;
+  background: var(--ios-surface);
+  padding: 1rem;
+}
+
+[data-platform="ios"] .os-record-navigation,
+[data-platform="ios"] .os-capture-modes {
+  border: 0;
+  border-radius: .8rem;
+  background: var(--ios-segment);
+  padding: 3px;
+}
+
+[data-platform="ios"] .os-record-navigation button,
+[data-platform="ios"] .os-capture-modes button {
+  color: var(--ios-secondary);
+  border-radius: .65rem;
+  font-size: .85rem;
+}
+
+[data-platform="ios"] .os-record-navigation [aria-current="page"],
+[data-platform="ios"] .os-capture-modes [aria-pressed="true"] {
+  color: var(--ios-label);
+  background: var(--ios-surface);
+  box-shadow: 0 1px 4px rgb(0 0 0 / .15);
+  font-weight: 600;
+}
+
+[data-platform="ios"] .os-bottom-navigation {
+  align-self: center;
+  width: min(calc(100% - 24px), 560px);
+  margin: 6px 0 max(6px, var(--app-safe-bottom));
+  height: 56px;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--ios-surface);
+}
+
+/* Keep the layout and the shared DOM route while UIKit handles display and input. */
+[data-platform="ios"] .os-bottom-navigation[data-native="true"] { visibility: hidden; }
+/* These full-height lists can scroll behind the native glass; leave room for their last action. */
+[data-platform="ios"] .os-bottom-navigation[data-native="true"]:is([data-selection="home"], [data-selection="settings"]) {
+  position: absolute;
+  bottom: 0;
+}
+[data-platform="ios"]:has(.os-bottom-navigation[data-native="true"]) :is(.os-home > div, .os-settings-groups) {
+  padding-bottom: calc(var(--os-bottom-navigation-height) + var(--app-safe-bottom) + 3.75rem);
+}
+[data-platform="ios"] .os-bottom-navigation-item { border-radius: 22px; }
+[data-platform="ios"] .os-bottom-navigation-item[aria-current="page"] { color: var(--ios-action); }
+
+[data-platform="ios"] .os-quick-capture {
+  padding-inline: 0;
+  width: 48px;
+  height: 48px;
+  right: max(1rem, var(--app-safe-right));
+  bottom: calc(var(--os-bottom-navigation-height) + var(--app-safe-bottom) + .35rem);
+  background: var(--ios-action);
+  color: var(--ios-surface);
+}
+
+[data-platform="ios"] .os-capture-sheet {
+  color: var(--ios-label);
+  background: var(--ios-surface);
+  max-height: 95dvh;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 1.5rem;
+  padding: 1rem;
+  box-shadow: none;
+}
+
+@media (max-width: 639px) {
+  [data-platform="ios"] .os-capture-sheet {
+    max-width: none;
+    border-radius: 1.5rem 1.5rem 0 0;
+    padding-bottom: max(1rem, var(--app-safe-bottom));
+  }
+}
+
+[data-platform="ios"] .os-capture-sheet textarea {
+  background: var(--ios-canvas);
+  color: var(--ios-label);
+  border-color: var(--ios-separator);
+  border-radius: .8rem;
+  font-size: max(16px, 1rem);
+}
+
+[data-platform="ios"] .os-capture-sheet textarea::placeholder { color: var(--ios-secondary); }
+[data-platform="ios"] .os-capture-sheet [role="alert"] { color: #b42422; }
+[data-platform="ios"].dark .os-capture-sheet [role="alert"] { color: #ff9a94; }
+[data-platform="ios"] .os-capture-sheet button[aria-label="닫기"] { min-width: 44px; color: var(--ios-secondary); }
+[data-platform="ios"] .os-capture-sheet button:disabled { opacity: .5; }
+
+@media (hover: none), (pointer: coarse) {
+  .os-memo-delete { opacity: 1; width: 44px; min-height: 44px; }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  [data-platform="ios"] [role="presentation"]:has(> .os-capture-sheet) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  [data-platform="ios"] .os-capture-sheet,
+  [data-platform="ios"] .os-bottom-navigation {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border: 1px solid currentColor;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-platform="ios"] .os-device-status .animate-spin { animation: none; }
+  [data-platform="ios"] .os-capture-sheet *,
+  [data-platform="ios"] .os-record-navigation * { transition: none; }
+}

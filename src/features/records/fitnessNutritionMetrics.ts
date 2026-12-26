@@ -1,5 +1,5 @@
-import type { FitnessNutritionSummaryV1 } from "../fitness-summary/fitnessNutritionContract";
-import type { DateRange } from "./recordAggregation";
+import type { FitnessNutritionSummaryV1 } from "@personal-os/data/fitness-nutrition";
+import type { DateRange } from "@personal-os/data/records";
 
 export interface FitnessNutritionMetrics {
   averageDailyCalories: number | null;
