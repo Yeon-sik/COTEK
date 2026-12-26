@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { editionName } from "../../app/edition";
 import { SomaAccess } from "./access";
+import { accountError, EmailCode, validEmail } from "./AccountEmail";
 import type { Profile } from "./model";
 import * as native from "./native";
 import { WorkspaceSync } from "./sync";
@@ -22,6 +23,8 @@ export function ConnectedHost({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [sync, setSync] = useState<WorkspaceSync | null>(null);
+  const account = current?.account;
+  const nonce = current?.nonce;
   const dialog = useRef<HTMLDialogElement>(null);
   const show = useCallback(() => setOpen(true), []);
   useEffect(() => {
@@ -32,12 +35,12 @@ export function ConnectedHost({ children }: { children: ReactNode }) {
     return () => { alive = false; };
   }, []);
   useEffect(() => {
-    if (!current) return;
-    const instance = new WorkspaceSync(current.account, native.transport(current.nonce));
+    if (!account || !nonce) return;
+    const instance = new WorkspaceSync(account, native.transport(nonce));
     setSync(instance);
     void instance.start();
     return () => instance.stop();
-  }, [current]);
+  }, [account, nonce]);
   useEffect(() => {
     const element = dialog.current;
     if (!element) return;
@@ -96,7 +99,8 @@ export function ConnectedHost({ children }: { children: ReactNode }) {
           </div>
         </header>
         {!ready || (current && !sync) ? <p className="p-6" role="status">계정을 확인하고 있습니다.</p>
-          : current && sync ? <WorkspacePanel key={current.nonce} profile={current} sync={sync} onLogout={end} />
+          : current && sync ? <WorkspacePanel key={current.nonce} profile={current} sync={sync} onLogout={end}
+            onVerified={updated => setCurrent(active => active?.nonce === updated.nonce ? updated : active)} />
           : open ? <Login busy={busy} message={message} setBusy={setBusy} onSuccess={p => {
             setMessage(""); setCurrent(p);
           }} /> : null}
@@ -105,27 +109,22 @@ export function ConnectedHost({ children }: { children: ReactNode }) {
   </SomaAccess.Provider>;
 }
 
-const failures: Record<string, string> = {
-  credentials: "이메일 또는 기존 아이디와 비밀번호를 확인하세요.",
-  verification: "인증 코드가 올바르지 않거나 만료됐습니다. 코드를 다시 확인하거나 새로 받으세요.",
-  mail_unavailable: "인증 메일을 보낼 수 없습니다. 잠시 후 다시 시도하세요.",
-  slow_down: "요청이 많습니다. 잠시 후 다시 시도하세요.",
-  disabled: "이 앱의 SOMA 연결 설정을 확인하세요.",
-  storage: "기기의 저장 공간과 접근 권한을 확인하세요.",
-  invalid: "이메일, 비밀번호와 인증 코드 형식을 확인하세요.",
-};
+type LoginMode = "login" | "email" | "invite";
+const loginId = /^[a-z][a-z0-9_-]{3,31}$/;
 
 function Login({ onSuccess, busy, message, setBusy }: {
   onSuccess: (p: Profile) => void; busy: boolean; message: string; setBusy: (busy: boolean) => void;
 }) {
-  const [register, setRegister] = useState(false);
+  const [mode, setMode] = useState<LoginMode>("login");
   const [address, setAddress] = useState("");
   const [ticket, setTicket] = useState<native.EmailChallenge | null>(null);
   const [error, setError] = useState("");
-  const requesting = register && !ticket;
+  const register = mode !== "login";
+  const requesting = mode === "email" && !ticket;
 
-  function switchForm(signUp: boolean) {
-    setRegister(signUp);
+  function switchForm(next: LoginMode) {
+    if (next === mode && !ticket) return;
+    setMode(next);
     setTicket(null);
     setError("");
   }
@@ -134,10 +133,15 @@ function Login({ onSuccess, busy, message, setBusy }: {
     event.preventDefault();
     if (busy) return;
     const data = new FormData(event.currentTarget);
-    const id = address.trim().toLowerCase();
-    const legacy = !register && /^[a-z][a-z0-9_-]{3,31}$/.test(id);
-    if (!legacy && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id) || id.endsWith(".invalid"))) {
-      return setError("인증 메일을 받을 수 있는 이메일 주소를 입력하세요.");
+    const id = (mode === "invite" ? String(data.get("login") ?? "") : address).trim().toLowerCase();
+    const invite = String(data.get("invite") ?? "").trim().toLowerCase();
+    const email = String(data.get("email") ?? "").trim().toLowerCase();
+    if (mode === "invite") {
+      if (!loginId.test(id)) return setError("아이디는 영문자로 시작하고 영문, 숫자, 밑줄, 하이픈으로 4~32자까지 입력하세요.");
+      if (!/^[a-f0-9]{64}$/.test(invite)) return setError("초대 코드 64자리를 모두 입력하세요.");
+      if (email && !validEmail(email)) return setError("이메일 주소를 확인하거나 비워 두세요.");
+    } else if (!validEmail(id) && (register || !loginId.test(id))) {
+      return setError(register ? "인증 메일을 받을 수 있는 이메일 주소를 입력하세요." : "이메일 또는 아이디를 확인하세요.");
     }
     const password = String(data.get("password") ?? "");
     const code = String(data.get("code") ?? "").trim();
@@ -145,13 +149,15 @@ function Login({ onSuccess, busy, message, setBusy }: {
       if (Array.from(password).length < 12 || new TextEncoder().encode(password).length > 72) {
         return setError("비밀번호는 12자 이상, UTF-8 기준 72바이트 이하여야 합니다.");
       }
-      if (ticket && data.get("confirm") !== password) return setError("비밀번호 확인이 일치하지 않습니다.");
+      if (register && data.get("confirm") !== password) return setError("비밀번호 확인이 일치하지 않습니다.");
       if (ticket && !/^\d{6}$/.test(code)) return setError("이메일로 받은 숫자 6자리를 입력하세요.");
     }
     setError("");
     setBusy(true);
     try {
-      if (requesting) {
+      if (mode === "invite") {
+        onSuccess(await native.invite(id, password, invite, email || null));
+      } else if (requesting) {
         const receipt = await native.requestCode(id);
         setAddress(id);
         setTicket(receipt);
@@ -159,43 +165,61 @@ function Login({ onSuccess, busy, message, setBusy }: {
         onSuccess(await native.login(id, password, ticket ? { challenge: ticket.challenge, code } : undefined));
       }
     } catch (e) {
-      setError(failures[String(e)] ?? "SOMA 연결을 확인하세요. 가입을 마쳤다면 로그인해 보세요.");
+      setError(accountError(e));
     } finally { setBusy(false); }
   }
 
   return <div className="min-h-0 flex-1 overflow-y-auto">
-    <form key={ticket ? "verify" : register ? "request" : "login"}
+    <form key={ticket ? "verify" : mode}
       className="mx-auto flex w-full max-w-sm flex-col gap-4 px-5 py-6" onSubmit={submit}>
       <div>
         <h1 className="text-xl font-bold">{register ? "SOMA 계정 만들기" : "SOMA 로그인"}</h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-neutral-300">
-          {requesting ? "이메일로 인증 코드를 받아 가입하세요."
+          {mode === "invite" ? "아이디로 바로 가입합니다. 이메일은 가입 후 계정 관리에서 인증할 수 있습니다."
+            : requesting ? "이메일로 인증 코드를 받아 가입하세요."
             : ticket ? "메일의 인증 코드와 새 비밀번호를 입력하세요."
             : "같은 계정으로 Public과 개인용의 메모, 일정, 할 일을 동기화합니다."}
         </p>
       </div>
       {!register && message && <p role="status" className="soma-notice">{message}</p>}
-      <label>{register ? "이메일" : "이메일 또는 기존 아이디"}
+      {register && !ticket && <div role="group" aria-label="가입 방식" className="grid grid-cols-2 gap-2">
+        <button type="button" disabled={busy} aria-pressed={mode === "email"} onClick={() => switchForm("email")}
+          className={mode === "email" ? "soma-primary" : "soma-secondary"}>이메일로 가입</button>
+        <button type="button" disabled={busy} aria-pressed={mode === "invite"} onClick={() => switchForm("invite")}
+          className={mode === "invite" ? "soma-primary" : "soma-secondary"}>초대 코드로 가입</button>
+      </div>}
+      {mode === "invite" ? <>
+        <label>아이디
+          <input className="soma-field" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+            autoComplete="username" name="login" required readOnly={busy} maxLength={32} />
+          <small>영문자로 시작하는 4~32자 · 영문, 숫자, 밑줄, 하이픈</small>
+        </label>
+        <label>초대 코드
+          <input className="soma-field" type="password" name="invite" autoComplete="off"
+            required placeholder="64자리 코드 붙여넣기" readOnly={busy} />
+        </label>
+        <label>이메일 (선택)
+          <input className="soma-field" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+            autoComplete="email" name="email" maxLength={254} readOnly={busy} />
+        </label>
+      </> : <label>{register ? "이메일" : "이메일 또는 아이디"}
         <input className="soma-field" autoCapitalize="none" autoCorrect="off" spellCheck={false}
           inputMode="email" autoComplete={register ? "email" : "username"} name="login"
           value={address} maxLength={254} required readOnly={busy || !!ticket}
           onChange={event => { setAddress(event.target.value); setError(""); }} />
-      </label>
+      </label>}
       {ticket && <>
         <p className="soma-notice" role="status">
           가입 가능한 주소로 인증 코드를 보냈습니다. {Math.ceil(ticket.expiresIn / 60)}분 안에 입력하세요.
           이미 가입했다면 로그인하세요.
         </p>
-        <label>이메일 인증 코드
-          <input name="code" className="soma-field" inputMode="numeric" autoComplete="one-time-code"
-            maxLength={6} placeholder="숫자 6자리" required readOnly={busy} />
-        </label>
+        <EmailCode busy={busy} />
       </>}
       {!requesting && <label>비밀번호
         <input className="soma-field" type="password" name="password" required readOnly={busy}
           autoComplete={register ? "new-password" : "current-password"} placeholder="12자 이상" />
       </label>}
-      {ticket && <>
+      {register && !requesting && <>
         <label>비밀번호 확인<input className="soma-field" type="password" name="confirm"
           autoComplete="new-password" readOnly={busy} required /></label>
         <p className="text-xs text-slate-600 dark:text-neutral-400">비밀번호 자동 복구는 아직 지원하지 않습니다.</p>
@@ -203,12 +227,12 @@ function Login({ onSuccess, busy, message, setBusy }: {
       {error && <p role="alert" className="soma-error">{error}</p>}
       <button type="submit" className="soma-primary" disabled={busy}>
         <LockKeyhole size={16} aria-hidden />
-        {busy ? "연결 중…" : requesting ? "인증 코드 받기" : ticket ? "인증하고 가입" : "로그인"}
+        {busy ? "연결 중…" : mode === "invite" ? "초대로 가입하기" : requesting ? "인증 코드 받기" : ticket ? "인증하고 가입" : "로그인"}
       </button>
-      {ticket && <button type="button" className="soma-link" disabled={busy} onClick={() => switchForm(true)}>
+      {ticket && <button type="button" className="soma-link" disabled={busy} onClick={() => switchForm("email")}>
         이메일 수정 또는 코드 다시 받기
       </button>}
-      <button type="button" className="soma-link" disabled={busy} onClick={() => switchForm(!register)}>
+      <button type="button" className="soma-link" disabled={busy} onClick={() => switchForm(register ? "login" : "email")}>
         {register ? "이미 계정이 있어요" : "계정 만들기"}
       </button>
     </form>

@@ -4,6 +4,7 @@ import type { Item, Kind, Profile, Row, Workspace } from "./model";
 import { blank, key, labels, values, visibleRows } from "./model";
 import type { SyncPhase, WorkspaceSync } from "./sync";
 import { ItemEditor } from "./ItemEditor";
+import { AccountEmail } from "./AccountEmail";
 
 const kinds = ["NOTE", "EVENT", "TASK"] as const;
 const icons = { NOTE: FileText, EVENT: CalendarDays, TASK: CheckSquare2 };
@@ -53,9 +54,10 @@ interface Props {
   profile: Profile;
   sync: WorkspaceSync;
   onLogout(all: boolean): Promise<void>;
+  onVerified(profile: Profile): void;
 }
 
-export function WorkspacePanel({ profile, sync, onLogout }: Props) {
+export function WorkspacePanel({ profile, sync, onLogout, onVerified }: Props) {
   const { data, phase, lastSuccess } = useSyncExternalStore(sync.subscribe, sync.snapshot);
   const [kind, setKind] = useState<Kind>("NOTE");
   const [editing, setEditing] = useState<{ item: Item; base: number } | null>(null);
@@ -97,13 +99,15 @@ export function WorkspacePanel({ profile, sync, onLogout }: Props) {
         <button className="soma-link" disabled={blocked || phase === "syncing" || phase === "loading"} onClick={() => void sync.sync()}>
           <RefreshCw size={15} className={phase === "syncing" ? "animate-spin" : ""} aria-hidden />동기화
         </button>
-        <button className="soma-link" aria-label="계정 관리" aria-expanded={settings} onClick={() => setSettings(!settings)}>
+        <button className="soma-link" aria-label="계정 관리" aria-expanded={settings}
+          disabled={saving} onClick={() => setSettings(!settings)}>
           {settings ? <X size={18} /> : <Settings2 size={18} />}
         </button>
       </div>
     </div>
     {(settings || blocked) ? <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-      <h2 className="font-bold">SOMA · {profile.login}</h2>
+      <h2 className="break-all font-bold">SOMA · {profile.login}</h2>
+      {!blocked && <AccountEmail profile={profile} busy={saving} setBusy={setSaving} onVerified={onVerified} />}
       {phase === "storage" && <p className="soma-error" role="alert">기기 파일을 읽거나 저장할 수 없습니다. 다른 창과 저장 공간을 확인하고 다시 로그인하세요. 파일은 자동으로 덮어쓰지 않습니다.</p>}
       {phase === "expired" && <p className="soma-error" role="alert">세션이 종료됐습니다. 이 계정으로 다시 로그인하면 저장 대기 중인 편집을 이어서 동기화합니다.</p>}
       <p className="soma-notice">SOMA 공간에서 저장한 기록만 같은 계정의 기기와 공유됩니다. 앱을 완전히 종료하거나 세션이 만료되면 다시 로그인해야 합니다.</p>

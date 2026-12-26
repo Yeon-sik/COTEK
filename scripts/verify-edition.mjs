@@ -18,7 +18,10 @@ for (const cmd of ["save_local_snapshot", "load_local_snapshot", "load_persisted
   assert(js.includes(cmd), "missing core command " + cmd);
 }
 const main = JSON.parse(read("src-tauri/capabilities/default.json")).permissions;
-for (const method of ["profile", "login", "request_code", "logout", "sync", "load", "save"]) {
+const cloudMethods = [
+  "profile", "login", "request_code", "invite", "request_link", "confirm_link", "logout", "sync", "load", "save",
+];
+for (const method of cloudMethods) {
   const command = "soma_cloud_" + method;
   assert(main.includes("allow-" + command.replaceAll("_", "-")), "missing cloud command " + method);
   if (process.env.COTEK_SOMA_PROJECT_REF) assert(js.includes(command), "cloud login not bundled");
@@ -45,8 +48,9 @@ if (nativePath) {
   }
   if (process.env.COTEK_SOMA_PROJECT_REF) {
     assert(native.includes(process.env.COTEK_SOMA_PROJECT_REF), "incorrect native SOMA project");
-    assert(native.includes("soma_cloud_sync"), "missing native sync command");
-    assert(native.includes("soma_cloud_request_code"), "missing native verification command");
+    for (const method of cloudMethods) {
+      assert(native.includes("soma_cloud_" + method), "missing native cloud command " + method);
+    }
   }
 }
 if (isPublic) {

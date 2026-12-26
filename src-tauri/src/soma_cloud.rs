@@ -28,9 +28,12 @@ const SIMULATOR: &str = "somaofflinebuildtest";
 pub struct Cloud(Mutex<Option<Session>>);
 
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Profile {
     account: Uuid,
     login: String,
+    email: Option<String>,
+    email_verified: bool,
     nonce: Uuid,
     expires: String,
 }
@@ -44,10 +47,21 @@ struct Session {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Grant {
     account: Uuid,
+    email: Option<String>,
+    email_verified: Option<bool>,
     expires: String,
     token: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LinkedEmail {
+    account: Uuid,
+    email: String,
+    email_verified: bool,
 }
 
 #[derive(Deserialize)]
@@ -103,16 +117,46 @@ async fn post(
     if status == StatusCode::OK {
         return response.json::<Value>().await.map_err(|_| OFFLINE);
     }
-    Err(match status {
-        StatusCode::UNAUTHORIZED if token.is_some() => EXPIRED,
-        StatusCode::UNAUTHORIZED if route == "accounts" => "verification",
-        StatusCode::SERVICE_UNAVAILABLE if route == "accounts/request" => "mail_unavailable",
-        StatusCode::UNAUTHORIZED => "credentials",
-        StatusCode::CONFLICT => "conflict",
-        StatusCode::TOO_MANY_REQUESTS => "slow_down",
-        StatusCode::BAD_REQUEST | StatusCode::PAYLOAD_TOO_LARGE => "invalid",
+    // Email verification and expired sessions share a status. Only return
+    // recognized error labels to the WebView, never a provider's response.
+    let reason = match status {
+        StatusCode::UNAUTHORIZED | StatusCode::CONFLICT | StatusCode::SERVICE_UNAVAILABLE => {
+            error_body(response).await
+        }
+        _ => None,
+    };
+    Err(match (status, reason.as_deref()) {
+        (StatusCode::UNAUTHORIZED, Some("invitation")) => "invitation",
+        (StatusCode::UNAUTHORIZED, Some("verification")) => "verification",
+        (StatusCode::UNAUTHORIZED, Some("credentials")) => "credentials",
+        (StatusCode::UNAUTHORIZED, _) if token.is_some() => EXPIRED,
+        (StatusCode::UNAUTHORIZED, _) if route == "accounts" => "verification",
+        (StatusCode::UNAUTHORIZED, _) => "credentials",
+        (StatusCode::CONFLICT, Some("login_taken")) => "login_taken",
+        (StatusCode::CONFLICT, Some("email_taken")) => "email_taken",
+        (StatusCode::CONFLICT, Some("already_verified")) => "already_verified",
+        (StatusCode::CONFLICT, _) => "conflict",
+        (StatusCode::SERVICE_UNAVAILABLE, Some("mail_unavailable")) => "mail_unavailable",
+        (StatusCode::SERVICE_UNAVAILABLE, Some("provider")) => "provider",
+        (StatusCode::TOO_MANY_REQUESTS, _) => "slow_down",
+        (StatusCode::BAD_REQUEST | StatusCode::PAYLOAD_TOO_LARGE, _) => "invalid",
         _ => OFFLINE,
     })
+}
+
+async fn error_body(mut response: reqwest::Response) -> Option<String> {
+    #[derive(Deserialize)]
+    struct ErrorBody {
+        error: String,
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if body.len() + chunk.len() > 512 {
+            return None;
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Some(serde_json::from_slice::<ErrorBody>(&body).ok()?.error)
 }
 
 fn http_client() -> Result<Client, &'static str> {
@@ -143,54 +187,49 @@ pub struct EmailChallenge {
     expires_in: u32,
 }
 
-impl Session {
-    async fn login(
-        installation: Uuid,
+impl Cloud {
+    async fn start(
+        &self,
+        app: &AppHandle,
         login: String,
-        password: String,
-        code: Option<String>,
-        challenge: Option<String>,
-    ) -> Result<Self, &'static str> {
+        route: &'static str,
+        mut payload: Value,
+    ) -> Result<Profile, &'static str> {
+        let mut active = self.0.lock().await;
+        if active.is_some() {
+            return Err("signed_in");
+        }
+        let directory = root(&crate::profile_dir(app).map_err(|_| LOCAL)?)?;
+        let installation = installation_id(&directory)?;
+        payload["installation"] = installation.to_string().into();
         let client = http_client()?;
-        let mut payload = json!({"installation":installation,"password":password});
-        let route = match (code, challenge) {
-            (Some(digits), Some(ticket)) if login.contains('@') => {
-                payload["email"] = login.clone().into();
-                payload["code"] = digits.into();
-                payload["challenge"] = ticket.into();
-                "accounts"
-            }
-            (None, None) => {
-                // Keep existing ID-based sessions usable until the owner deletes
-                // the old account. New email addresses never become aliases.
-                let field = if login.contains('@') {
-                    "email"
-                } else {
-                    "login"
-                };
-                payload[field] = login.clone().into();
-                "sessions"
-            }
-            _ => return Err("invalid"),
-        };
         let grant: Grant = serde_json::from_value(post(&client, route, payload, None).await?)
             .map_err(|_| OFFLINE)?;
         if grant.token.len() != 64 || !grant.token.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(OFFLINE);
         }
-        Ok(Self {
-            profile: Profile {
-                account: grant.account,
-                login,
-                nonce: Uuid::new_v4(),
-                expires: grant.expires,
-            },
+        // Older servers return no email state. A successful email login then
+        // establishes a verified address, while an ID login alone never does.
+        let email_login = route != "accounts/invite" && login.contains('@');
+        let profile = Profile {
+            account: grant.account,
+            email: grant.email.or_else(|| email_login.then(|| login.clone())),
+            email_verified: grant.email_verified.unwrap_or(email_login),
+            login,
+            nonce: Uuid::new_v4(),
+            expires: grant.expires,
+        };
+        *active = Some(Session {
+            profile: profile.clone(),
             installation,
             token: grant.token,
             client,
-        })
+        });
+        Ok(profile)
     }
+}
 
+impl Session {
     async fn sync(&self, operation: Operation) -> Result<Value, &'static str> {
         let (route, payload) = match operation {
             Operation::Changes { cursor } => (
@@ -269,6 +308,10 @@ pub async fn soma_cloud_request_code(
         None,
     )
     .await?;
+    parse_challenge(result)
+}
+
+fn parse_challenge(result: Value) -> Result<EmailChallenge, &'static str> {
     let response: EmailChallenge = serde_json::from_value(result).map_err(|_| OFFLINE)?;
     if response.challenge.len() != 64
         || !response.challenge.bytes().all(|b| b.is_ascii_hexdigit())
@@ -288,16 +331,80 @@ pub async fn soma_cloud_login(
     code: Option<String>,
     challenge: Option<String>,
 ) -> Result<Profile, &'static str> {
-    let mut active = state.0.lock().await;
-    if active.is_some() {
-        return Err("signed_in");
+    let (route, payload) = match (code, challenge) {
+        (Some(code), Some(challenge)) if login.contains('@') => (
+            "accounts",
+            json!({"email":login,"password":password,"code":code,"challenge":challenge}),
+        ),
+        (None, None) if login.contains('@') => {
+            ("sessions", json!({"email":login,"password":password}))
+        }
+        (None, None) => ("sessions", json!({"login":login,"password":password})),
+        _ => return Err("invalid"),
+    };
+    state.start(&app, login, route, payload).await
+}
+
+#[tauri::command]
+pub async fn soma_cloud_invite(
+    state: State<'_, Cloud>,
+    app: AppHandle,
+    login: String,
+    password: String,
+    invite: String,
+    email: Option<String>,
+) -> Result<Profile, &'static str> {
+    let payload = json!({"login":login,"password":password,"invite":invite,"email":email});
+    state.start(&app, login, "accounts/invite", payload).await
+}
+
+#[tauri::command]
+pub async fn soma_cloud_request_link(
+    state: State<'_, Cloud>,
+    nonce: Uuid,
+    email: String,
+) -> Result<EmailChallenge, &'static str> {
+    let session = state.current(nonce).await?;
+    let result = post(
+        &session.client,
+        "me/email/request",
+        json!({"installation":session.installation,"email":email}),
+        Some(&session.token),
+    )
+    .await?;
+    state.current(nonce).await?;
+    parse_challenge(result)
+}
+
+#[tauri::command]
+pub async fn soma_cloud_confirm_link(
+    state: State<'_, Cloud>,
+    nonce: Uuid,
+    email: String,
+    challenge: String,
+    code: String,
+) -> Result<Profile, &'static str> {
+    let session = state.current(nonce).await?;
+    let result = post(
+        &session.client,
+        "me/email/confirm",
+        json!({"installation":session.installation,"email":email,"challenge":challenge,"code":code}),
+        Some(&session.token),
+    )
+    .await?;
+    let linked: LinkedEmail = serde_json::from_value(result).map_err(|_| OFFLINE)?;
+    if !linked.email_verified || !linked.email.eq_ignore_ascii_case(email.trim()) {
+        return Err(OFFLINE);
     }
-    let directory = root(&crate::profile_dir(&app).map_err(|_| LOCAL)?)?;
-    let installation = installation_id(&directory)?;
-    let session = Session::login(installation, login, password, code, challenge).await?;
-    let profile = session.profile.clone();
-    *active = Some(session);
-    Ok(profile)
+    let mut active = state.0.lock().await;
+    let profile = &mut active
+        .as_mut()
+        .filter(|s| s.profile.nonce == nonce && s.profile.account == linked.account)
+        .ok_or(EXPIRED)?
+        .profile;
+    profile.email = Some(linked.email);
+    profile.email_verified = true;
+    Ok(profile.clone())
 }
 
 #[tauri::command]

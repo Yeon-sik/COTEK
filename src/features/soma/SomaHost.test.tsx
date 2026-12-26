@@ -8,6 +8,7 @@ vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => true }));
 vi.mock("./native", () => ({
   profile: vi.fn(async () => null),
   requestCode: vi.fn(),
+  invite: vi.fn(),
   login: vi.fn(),
 }));
 
@@ -20,7 +21,7 @@ const email = "name@example.test";
 const password = "fixture-passphrase";
 const receipt = { challenge: "a".repeat(64), expiresIn: 600 };
 
-describe("SOMA email registration", () => {
+describe("SOMA registration", () => {
   let renderer: ReactTestRenderer;
   const input = (name: string) => renderer.root.findByProps({ name });
   const buttons = () => renderer.root.findAllByType("button");
@@ -63,6 +64,33 @@ describe("SOMA email registration", () => {
     expect(renderer.root.findByProps({ role: "alert" }).children.join("")).toContain("인증 메일");
     expect(renderer.root.findAllByProps({ name: "code" })).toHaveLength(0);
     expect(native.login).not.toHaveBeenCalled();
+  });
+
+  it("keeps invitation credentials separate from the email signup flow", async () => {
+    address(email);
+    click("초대 코드로 가입");
+    expect(input("invite").props.type).toBe("password");
+    expect(input("email").props.required).toBeFalsy();
+    const invite = "b".repeat(64);
+    const form = { login: "New_User", password, confirm: password, invite };
+    await submit({ ...form, login: "a" });
+    await submit({ ...form, confirm: "different" });
+    await submit({ ...form, invite: "123456" });
+    await submit({ ...form, email: "alias@id.soma.invalid" });
+    expect(native.invite).not.toHaveBeenCalled();
+    vi.mocked(native.invite).mockRejectedValueOnce("invitation").mockRejectedValueOnce("login_taken");
+    await submit(form);
+    expect(native.invite).toHaveBeenCalledWith("new_user", password, invite, null);
+    expect(renderer.root.findByProps({ role: "alert" }).children.join("")).toContain("초대 코드");
+    await submit({ ...form, email: " NAME@EXAMPLE.TEST " });
+    expect(native.invite).toHaveBeenLastCalledWith("new_user", password, invite, email);
+    expect(renderer.root.findByProps({ role: "alert" }).children.join("")).toContain("아이디");
+    expect(native.requestCode).not.toHaveBeenCalled();
+    expect(native.login).not.toHaveBeenCalled();
+    click("이메일로 가입");
+    expect(input("login").props.value).toBe(email);
+    expect(renderer.root.findAllByProps({ name: "invite" })).toHaveLength(0);
+    expect(renderer.root.findAllByProps({ name: "password" })).toHaveLength(0);
   });
 
   it("binds the verified address to the challenge and rejects incomplete forms", async () => {
