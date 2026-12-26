@@ -54,6 +54,7 @@ for (const path of [
   "scripts/ios-smoke/project.yml", "scripts/ios-smoke/Tests/CaptureTests.swift",
   "scripts/ios-smoke/WebTests/ProductFlows.swift", "scripts/ios-smoke/web-tests.sh",
   "scripts/prepare-android-deadline.mjs", native + "android/DeadlineAlarmPlugin.kt",
+  native + "android/KeyboardInsets.kt",
   native + "src/deadline_alarm.rs", native + "Info.ios.plist", native + "ios/HomeScreenActions.m",
   native + "plugins/tauri-plugin-personal-mobile/ios/Sources/QuickCaptureShortcut.swift",
 ]) {
