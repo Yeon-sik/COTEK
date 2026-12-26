@@ -88,6 +88,16 @@ describe("SOMA registration", () => {
     expect(native.requestCode).not.toHaveBeenCalled();
   });
 
+  it("uses an answer that arrives after the signup form was opened", async () => {
+    let answer!: (offered: { invite: boolean; email: boolean }) => void;
+    vi.mocked(native.options).mockReturnValue(new Promise(resolve => { answer = resolve; }));
+    await reopen();
+    expect(methods()).toHaveLength(0);
+    await act(async () => answer({ invite: true, email: true }));
+    expect(methods()).toHaveLength(1);
+    expect(input("invite").props.autoComplete).toBe("off");
+  });
+
   it("opens email signup alone after launch and explains a method closed meanwhile", async () => {
     vi.mocked(native.options).mockResolvedValue({ invite: false, email: true });
     await reopen();

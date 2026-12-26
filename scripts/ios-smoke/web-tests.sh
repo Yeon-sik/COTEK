@@ -43,7 +43,7 @@ with open(sys.argv[1], encoding="utf-8") as stream:
     report = json.load(stream)
 for failure in report.get("testFailures", []):
     detail = failure.get("failureText", "")
-    labels = re.search(r"phase=soma (?:step=[^\r\n]{1,80}? reason=(?:script error|timeout|native profile or password field)|WebKit code=\d+)", detail)
+    labels = re.search(r"phase=soma\w* (?:step=[^\r\n]{1,80}? reason=(?:script error|timeout|native profile or password field)|WebKit code=\d+)", detail)
     if labels:
         print(labels.group())
     elif "main WKWebView" in detail:

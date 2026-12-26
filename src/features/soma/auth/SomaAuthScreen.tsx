@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Profile } from "../model";
 import type * as native from "../native";
 import type { AuthTheme } from "./authTheme";
@@ -28,14 +28,17 @@ export function SomaAuthScreen({ theme, api, notice, onSuccess, onClose }: Props
   const form = useAuthForm();
   const { options } = api;
   const atLogin = step === "login";
+  // Ask again on each return to login. A late answer still applies after the
+  // signup form has opened, unless a newer question has replaced it.
+  const question = useRef(0);
   useEffect(() => {
     if (!atLogin) return;
-    let alive = true;
+    const asked = ++question.current;
     options().then(offered => {
-      if (alive) setSignup(offered.email || offered.invite ? offered : inviteOnly);
+      if (asked === question.current) setSignup(offered.email || offered.invite ? offered : inviteOnly);
     }).catch(() => {});
-    return () => { alive = false; };
   }, [options, atLogin]);
+  useEffect(() => () => { question.current++; }, []);
   const { busy, locked, problem } = form;
 
   function go(next: Step) {
