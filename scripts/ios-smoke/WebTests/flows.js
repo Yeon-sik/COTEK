@@ -210,7 +210,6 @@ async function completeDeadline() {
 
 async function soma() {
   // Only run in a hosted-capable CI build. A missing entry must fail.
-  await tap("SOMA 로그인");
   const panel = await wait(() => document.querySelector("dialog.soma-dialog[open]"), "SOMA panel");
   await wait(() => panel.querySelector('input[name="login"]'), "native signed-out profile");
   if (panel.querySelector('[role="status"]') || panel.querySelector('input[name="password"]')?.type !== "password") {
@@ -224,7 +223,7 @@ async function soma() {
   await write(() => panel.querySelector('[name="password"]'), "short", "invalid password");
   await tap("로그인", panel);
   await wait(() => panel.querySelector('[role="alert"]'), "invalid local input");
-  await tap("기기 기록", panel);
+  await tap("아이디 없이 사용", panel);
   await wait(() => !panel.open, "return to local records");
   await somaWorkspace(panel);
 }

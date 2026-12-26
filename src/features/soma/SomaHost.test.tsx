@@ -45,15 +45,92 @@ describe("SOMA registration", () => {
     vi.resetAllMocks();
     vi.mocked(native.profile).mockResolvedValue(null);
     await act(async () => { renderer = create(<ConnectedHost><Entry /></ConnectedHost>); });
-    click("SOMA 로그인");
-    click("계정 만들기");
+    expect(renderer.root.findByType("h1").children.join("")).toBe("SOMA 로그인");
   });
   afterEach(() => {
     act(() => renderer.unmount());
     vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it.each(["login", "email", "invite"])("opens device records from %s without signing up", step => {
+    if (step !== "login") click("계정 만들기");
+    if (step === "invite") click("초대 코드로 가입");
+    click("아이디 없이 사용");
+    expect(renderer.root.findAllByType("form")).toHaveLength(0);
+    expect(native.login).not.toHaveBeenCalled();
+    expect(native.invite).not.toHaveBeenCalled();
+    expect(native.requestCode).not.toHaveBeenCalled();
+    click("SOMA 로그인");
+    expect(input("login").props.value).toBe("");
+    expect(input("password").props.autoComplete).toBe("current-password");
+  });
+
+  it("reveals only the requested field, and clears it when opening help", () => {
+    expect(input("login").props.autoComplete).toBe("username");
+    const reveal = renderer.root.findByProps({ "aria-label": "비밀번호 표시" });
+    act(() => reveal.props.onClick());
+    expect(input("password").props.type).toBe("text");
+    click("로그인 도움말");
+    expect(renderer.root.findAllByType("input")).toHaveLength(0);
+    act(() => renderer.root.findByProps({ "aria-label": "이전 화면" }).props.onClick());
+    expect(input("password").props.type).toBe("password");
+  });
+
+  it.each([
+    ["credentials", "비밀번호를 확인"], ["slow_down", "요청이 너무 많습니다"],
+    ["provider", "인증 서버"], ["unavailable", "인터넷 연결"], ["expired", "다시 로그인"],
+    ["private error payload", "요청을 완료하지 못했습니다"],
+  ])("reports %s safely in the form", async (reason, message) => {
+    address("Soma_User");
+    vi.mocked(native.login).mockRejectedValueOnce(reason);
+    await submit({ password });
+    expect(native.login).toHaveBeenCalledWith("soma_user", password, undefined);
+    const alert = renderer.root.findByProps({ role: "alert" }).children.join("");
+    expect(alert).toContain(message);
+    expect(alert).not.toContain(reason);
+    expect(alert).not.toContain(password);
+  });
+
+  it("ignores duplicate requests and a late mail response after changing method", async () => {
+    let resolve!: (value: typeof receipt) => void;
+    vi.mocked(native.requestCode).mockReturnValueOnce(new Promise(done => { resolve = done; }));
+    click("계정 만들기");
+    address(email);
+    const data = new FormData();
+    vi.stubGlobal("FormData", vi.fn(function () { return data; }));
+    act(() => { void renderer.root.findByType("form").props.onSubmit({ preventDefault() {} }); });
+    vi.unstubAllGlobals();
+    expect(renderer.root.findByType("form").props["aria-busy"]).toBe(true);
+    await submit();
+    expect(native.requestCode).toHaveBeenCalledTimes(1);
+    click("초대 코드로 가입");
+    await act(async () => resolve(receipt));
+    expect(input("invite").props.autoComplete).toBe("off");
+    expect(renderer.root.findAllByProps({ name: "code" })).toHaveLength(0);
+  });
+
+  it("does not submit an expired challenge or reuse the first receipt", async () => {
+    vi.useFakeTimers();
+    click("계정 만들기");
+    address(email);
+    vi.mocked(native.requestCode).mockResolvedValueOnce({ ...receipt, expiresIn: 1 })
+      .mockResolvedValueOnce({ ...receipt, challenge: "c".repeat(64) });
+    await submit();
+    act(() => { vi.advanceTimersByTime(1100); });
+    const fields = { code: "001234", password, confirm: password };
+    await submit(fields);
+    expect(native.login).not.toHaveBeenCalled();
+    expect(renderer.root.findByProps({ role: "alert" }).children.join("")).toContain("만료");
+    click("이메일 수정 또는 코드 다시 받기");
+    await submit();
+    vi.mocked(native.login).mockRejectedValueOnce("verification");
+    await submit(fields);
+    expect(native.login).toHaveBeenCalledWith(email, password, { challenge: "c".repeat(64), code: fields.code });
   });
 
   it("only requests mail for a valid address and handles a failed delivery", async () => {
+    click("계정 만들기");
     address("alias@id.soma.invalid");
     await submit();
     expect(native.requestCode).not.toHaveBeenCalled();
@@ -67,6 +144,7 @@ describe("SOMA registration", () => {
   });
 
   it("keeps invitation credentials separate from the email signup flow", async () => {
+    click("계정 만들기");
     address(email);
     click("초대 코드로 가입");
     expect(input("invite").props.type).toBe("password");
@@ -94,6 +172,7 @@ describe("SOMA registration", () => {
   });
 
   it("binds the verified address to the challenge and rejects incomplete forms", async () => {
+    click("계정 만들기");
     address(" NAME@Example.Test ");
     vi.mocked(native.requestCode).mockResolvedValueOnce(receipt);
     expect(renderer.root.findAllByProps({ name: "password" })).toHaveLength(0);
