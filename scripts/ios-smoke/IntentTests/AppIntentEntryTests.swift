@@ -11,7 +11,7 @@ final class AppIntentEntryTests: XCTestCase {
         let settings = app.tabBars.buttons.matching(NSPredicate(format: "label == %@", "설정")).firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: 35), app.debugDescription)
         settings.tap()
-        XCTAssertTrue(app.webViews.buttons["시스템"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.webViews.switches["시스템"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         XCUIDevice.shared.press(.home)
 
         let definitions = IntentDefinitions(bundleIdentifier: "com.yeonsik.note")

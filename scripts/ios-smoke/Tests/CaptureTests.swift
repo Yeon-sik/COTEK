@@ -9,8 +9,8 @@ class AppTestCase: XCTestCase {
         XCTAssertTrue(element.waitForExistence(timeout: 12), app.debugDescription)
         let bounds = app.frame
         let top = bounds.minY + bounds.height * 0.36
-        let bottom = bounds.minY + bounds.height * 0.60
-        for _ in 0..<12 {
+        let bottom = bounds.minY + bounds.height * 0.75
+        for _ in 0..<20 {
             let y = element.frame.midY
             if (top...bottom).contains(y) && element.isHittable { return }
             let movingDown = y > bottom
@@ -75,7 +75,14 @@ final class CaptureTests: AppTestCase {
         let settings = app.buttons["설정"].firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: 35), app.debugDescription)
         settings.tap()
-        let open = app.buttons["Supabase 데이터 편집기 열기"].firstMatch
+        let open = app.webViews.buttons["Supabase 데이터 편집기 열기"].firstMatch
+        let advanced = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "고급 설정")).firstMatch
+        func revealLauncher() {
+            XCTAssertTrue(advanced.waitForExistence(timeout: 12), app.debugDescription)
+            if !open.exists { tapInSettings(advanced) }
+            XCTAssertTrue(open.waitForExistence(timeout: 12), app.debugDescription)
+        }
+        revealLauncher()
         tapInSettings(open)
         let field = app.secureTextFields.matching(NSPredicate(format: "label == %@ OR placeholderValue == %@",
             "Supabase PAT", "Supabase PAT 입력")).firstMatch
@@ -90,6 +97,7 @@ final class CaptureTests: AppTestCase {
         let close = app.buttons["편집기 닫기"].firstMatch
         XCTAssertTrue(close.waitForExistence(timeout: 10), app.debugDescription)
         closeEditor(close)
+        revealLauncher()
         tapInSettings(open)
         XCTAssertTrue(saved.waitForExistence(timeout: 20), app.debugDescription)
 
@@ -97,12 +105,13 @@ final class CaptureTests: AppTestCase {
         app.launch()
         XCTAssertTrue(settings.waitForExistence(timeout: 35), app.debugDescription)
         settings.tap()
+        revealLauncher()
         tapInSettings(open)
         XCTAssertTrue(saved.waitForExistence(timeout: 20), app.debugDescription)
         app.buttons["삭제"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["PAT 필요"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         closeEditor(close)
-        XCTAssertTrue(open.waitForExistence(timeout: 12), app.debugDescription)
+        revealLauncher()
         app.terminate()
     }
 

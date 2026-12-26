@@ -16,18 +16,26 @@ final class SystemInteractionTests: AppTestCase {
         app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "빠른 입력")).firstMatch
     }
 
-    private func tapContent(_ button: XCUIElement) {
+    private func tapContent(_ button: XCUIElement, inTaskList: Bool = false) {
         XCTAssertTrue(button.waitForExistence(timeout: 12), app.debugDescription)
         let limits = app.frame
+        // The checklist filters stay fixed. Drag inside the list itself, beside
+        // the text editor, even when WebKit reports a clipped row as hittable.
+        let top = inTaskList
+            ? (app.webViews.buttons["할 일 분류 필터"].firstMatch.frame.maxY - limits.minY) / limits.height + 0.04
+            : 0.10
+        let upper = max(top + 0.04, 0.38)
+        let lower: CGFloat = inTaskList ? 0.78 : 0.72
+        let x: CGFloat = inTaskList ? 0.07 : 0.53
         for _ in 0..<12 {
             let y = (button.frame.midY - limits.minY) / limits.height
-            if y > 0.10 && y < 0.82 && button.isHittable {
+            if y > top && y < 0.82 && button.isHittable {
                 button.tap()
                 return
             }
             let downward = y >= 0.82
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.53, dy: downward ? 0.72 : 0.38))
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.53, dy: downward ? 0.38 : 0.72))
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: downward ? lower : upper))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: downward ? upper : lower))
             start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
         }
         XCTFail("Control outside the content viewport: \(button). \(app.debugDescription)")
@@ -62,18 +70,18 @@ final class SystemInteractionTests: AppTestCase {
     private func verifyNativeTabTargets() {
         let bar = app.tabBars["주요 화면"].firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 12))
-        XCTAssertGreaterThanOrEqual(bar.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(bar.frame.height, 46)
         // On iOS 27 the accessibility frame can describe only the icon and
-        // label. Verify the actual target at two points 44 pt apart. Each tap
-        // must switch tabs, ending on Home for the appearance screenshot.
-        for offset in [CGFloat(-22), CGFloat(22)] {
+        // label. The native items align to the top of the glass, with spare
+        // space below them. Probe two points 44 pt apart inside each item.
+        for offset in [CGFloat(1), CGFloat(45)] {
             for item in ["기록", "프로젝트", "설정", "홈"] {
                 let button = bar.buttons.matching(NSPredicate(format: "label == %@", item)).firstMatch
                 XCTAssertTrue(button.isHittable, item)
                 XCTAssertGreaterThanOrEqual(button.frame.width, 44, item)
                 XCTAssertFalse(button.isSelected, item)
                 let dx = (button.frame.midX - bar.frame.minX) / bar.frame.width
-                let dy = 0.5 + offset / bar.frame.height
+                let dy = offset / bar.frame.height
                 bar.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: dy)).tap()
                 XCTAssertTrue(button.wait(for: \.isSelected, toEqual: true, timeout: 8), "\(item) at \(offset) pt")
             }
@@ -104,7 +112,7 @@ final class SystemInteractionTests: AppTestCase {
         app.launch()
         tab("기록")
         tapContent(app.buttons["이전 달"].firstMatch)
-        let past = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", " · 일정 ")).element(boundBy: 14)
+        let past = app.webViews.switches.matching(NSPredicate(format: "label CONTAINS %@", " · 일정 ")).element(boundBy: 14)
         tapContent(past)
         let backfill = app.buttons["누락 보강"].firstMatch
         tapContent(backfill)
@@ -131,16 +139,16 @@ final class SystemInteractionTests: AppTestCase {
         XCTAssertEqual(search.value as? String, fixture)
         let done = app.toolbars.buttons.matching(NSPredicate(format: "label IN %@", ["Done", "완료"])).firstMatch
         if done.exists && done.isHittable { done.tap() }
-        tapContent(app.buttons["설명 · 하위 항목 · 반복 설정"].firstMatch)
+        tapContent(app.buttons["설명 · 하위 항목 · 반복 설정"].firstMatch, inTaskList: true)
         let draft = app.webViews.textFields["새 하위 항목"].firstMatch
-        tapContent(draft)
+        tapContent(draft, inTaskList: true)
         draft.typeText("Keep this draft")
         if done.exists && done.isHittable { done.tap() }
         let remove = app.buttons["할 일 삭제"].firstMatch
-        tapContent(remove)
+        tapContent(remove, inTaskList: true)
         replyToConfirmation(accept: false)
         XCTAssertEqual(draft.value as? String, "Keep this draft", app.debugDescription)
-        tapContent(remove)
+        tapContent(remove, inTaskList: true)
         replyToConfirmation(accept: true)
         let removed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: remove)
         XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: 12), .completed, app.debugDescription)
@@ -150,9 +158,16 @@ final class SystemInteractionTests: AppTestCase {
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let icon = springboard.icons.matching(NSPredicate(format: "label == %@", "COTEK")).firstMatch
-        for _ in 0..<4 {
-            if icon.exists && icon.isHittable { break }
-            springboard.swipeLeft()
+        // On Duo a Home press can land in the app switcher. A card labelled
+        // COTEK isn't a home-screen icon and doesn't offer the shortcut menu.
+        let switcher = springboard.otherElements["AppSwitcherContentView"].firstMatch
+        for _ in 0..<6 {
+            if icon.waitForExistence(timeout: 2) && icon.isHittable { break }
+            if switcher.exists {
+                XCUIDevice.shared.press(.home)
+            } else {
+                springboard.swipeLeft()
+            }
         }
         XCTAssertTrue(icon.exists && icon.isHittable, springboard.debugDescription)
         icon.press(forDuration: 1.2)
